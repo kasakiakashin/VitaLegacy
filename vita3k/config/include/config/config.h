@@ -95,6 +95,8 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(PhysicalKeyCode, "keyboard-alternate-pinch-in", PhysicalKeyCode::Unbound, keyboard_alternate_pinch_in)                        \
     code(PhysicalKeyCode, "keyboard-alternate-pinch-out", PhysicalKeyCode::Unbound, keyboard_alternate_pinch_out)                      \
     code(PhysicalKeyCode, "keyboard-gui-exit", PhysicalKeyCode::Unbound, keyboard_gui_exit)                                            \
+    code(PhysicalKeyCode, "keyboard-motion-tilt", PhysicalKeyCode::KeyG, keyboard_motion_tilt)                                         \
+    code(PhysicalKeyCode, "keyboard-motion-tilt-alt", PhysicalKeyCode::Unbound, keyboard_motion_tilt_alt)                              \
     code(PhysicalKeyCode, "keyboard-button-select-alt", PhysicalKeyCode::Unbound, keyboard_button_select_alt)                          \
     code(PhysicalKeyCode, "keyboard-button-start-alt", PhysicalKeyCode::Unbound, keyboard_button_start_alt)                            \
     code(PhysicalKeyCode, "keyboard-button-up-alt", PhysicalKeyCode::Unbound, keyboard_button_up_alt)                                  \
@@ -188,6 +190,10 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(int, "performance-overlay-position", static_cast<int>(TOP_LEFT), performance_overlay_position) \
     code(int, "screenshot-format", static_cast<int>(JPEG), screenshot_format)                           \
     code(bool, "disable-motion", false, disable_motion)                                                 \
+    code(int, "motion-emulation", 1, motion_emulation)                                                  \
+    code(int, "motion-emulation-stick", 1, motion_emulation_stick)                                      \
+    code(int, "motion-emulation-button", -1, motion_emulation_button)                                   \
+    code(float, "motion-emulation-max-angle", 45.0f, motion_emulation_max_angle)                        \
     code(float, "controller-analog-multiplier", 1.0f, controller_analog_multiplier)                     \
     CONFIG_KEYBOARD(code)                                                                               \
     code(std::string, "user-id", std::string{}, user_id)                                                \

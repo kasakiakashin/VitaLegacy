@@ -74,6 +74,7 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             // Before the count goes up, so a read that waited for this vblank gets its samples
             if (native_vblank) {
                 touch_vsync_update(emuenv);
+                update_motion_emulation(emuenv);
                 refresh_motion(emuenv.motion, emuenv.ctrl);
             }
 

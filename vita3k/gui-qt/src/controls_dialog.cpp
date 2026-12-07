@@ -30,6 +30,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFontMetrics>
 #include <QFrame>
@@ -641,8 +642,71 @@ void ControlsDialog::build_hotkeys_page() {
     add_row(6, tr("Alternate Pinch In"), m_hotkeys_page.btn_alt_pinch_in, m_hotkeys_page.btn_alt_pinch_in_alt);
     add_row(7, tr("Alternate Pinch Out"), m_hotkeys_page.btn_alt_pinch_out, m_hotkeys_page.btn_alt_pinch_out_alt);
     add_row(8, tr("Exit"), m_hotkeys_page.btn_exit, m_hotkeys_page.btn_exit_alt);
+    add_row(9, tr("Motion Tilt (emulated gyroscope)"), m_hotkeys_page.btn_motion_tilt, m_hotkeys_page.btn_motion_tilt_alt);
 
     content_layout->addWidget(rows_widget);
+
+    // Motion emulation: tilt the console with a stick, for hosts and pads without a motion sensor
+    auto *motion_group = new QGroupBox(tr("Motion Emulation (Gyroscope)"), content_widget);
+    auto *motion_layout = new QGridLayout(motion_group);
+    motion_layout->addWidget(make_wrapped_label(
+                                 tr("Tilt the console with a stick while the Motion Tilt key or the pad button is held (or toggled). "
+                                    "The stick is hidden from the game while tilting. A real gyroscope keeps working when not tilting."),
+                                 motion_group),
+        0, 0, 1, 2);
+
+    motion_layout->addWidget(new QLabel(tr("Mode:"), motion_group), 1, 0);
+    m_hotkeys_page.cmb_motion_mode = new QComboBox(motion_group);
+    m_hotkeys_page.cmb_motion_mode->addItem(tr("Off"), 0);
+    m_hotkeys_page.cmb_motion_mode->addItem(tr("Tilt while held"), 1);
+    m_hotkeys_page.cmb_motion_mode->addItem(tr("Toggle tilt"), 2);
+    motion_layout->addWidget(m_hotkeys_page.cmb_motion_mode, 1, 1);
+
+    motion_layout->addWidget(new QLabel(tr("Stick:"), motion_group), 2, 0);
+    m_hotkeys_page.cmb_motion_stick = new QComboBox(motion_group);
+    m_hotkeys_page.cmb_motion_stick->addItem(tr("Left stick"), 0);
+    m_hotkeys_page.cmb_motion_stick->addItem(tr("Right stick"), 1);
+    motion_layout->addWidget(m_hotkeys_page.cmb_motion_stick, 2, 1);
+
+    motion_layout->addWidget(new QLabel(tr("Pad button:"), motion_group), 3, 0);
+    m_hotkeys_page.cmb_motion_button = new QComboBox(motion_group);
+    m_hotkeys_page.cmb_motion_button->addItem(tr("None"), -1);
+    m_hotkeys_page.cmb_motion_button->addItem(tr("L3 (left stick click)"), static_cast<int>(SDL_GAMEPAD_BUTTON_LEFT_STICK));
+    m_hotkeys_page.cmb_motion_button->addItem(tr("R3 (right stick click)"), static_cast<int>(SDL_GAMEPAD_BUTTON_RIGHT_STICK));
+    m_hotkeys_page.cmb_motion_button->addItem(tr("L1"), static_cast<int>(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER));
+    m_hotkeys_page.cmb_motion_button->addItem(tr("R1"), static_cast<int>(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER));
+    m_hotkeys_page.cmb_motion_button->addItem(tr("Select / Back"), static_cast<int>(SDL_GAMEPAD_BUTTON_BACK));
+    m_hotkeys_page.cmb_motion_button->addItem(tr("Touchpad"), static_cast<int>(SDL_GAMEPAD_BUTTON_TOUCHPAD));
+    m_hotkeys_page.cmb_motion_button->addItem(tr("Misc / Share"), static_cast<int>(SDL_GAMEPAD_BUTTON_MISC1));
+    motion_layout->addWidget(m_hotkeys_page.cmb_motion_button, 3, 1);
+
+    motion_layout->addWidget(new QLabel(tr("Max tilt angle:"), motion_group), 4, 0);
+    auto *angle_layout = new QHBoxLayout();
+    m_hotkeys_page.slider_motion_angle = new QSlider(Qt::Horizontal, motion_group);
+    m_hotkeys_page.slider_motion_angle->setRange(10, 89);
+    m_hotkeys_page.lbl_motion_angle = new QLabel(motion_group);
+    m_hotkeys_page.lbl_motion_angle->setMinimumWidth(36);
+    m_hotkeys_page.lbl_motion_angle->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    angle_layout->addWidget(m_hotkeys_page.slider_motion_angle, 1);
+    angle_layout->addWidget(m_hotkeys_page.lbl_motion_angle);
+    motion_layout->addLayout(angle_layout, 4, 1);
+    content_layout->addWidget(motion_group);
+
+    const auto on_combo = [this](QComboBox *combo, int Config::*field) {
+        connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, field](int) {
+            m_emuenv.cfg.*field = combo->currentData().toInt();
+            save_config();
+        });
+    };
+    on_combo(m_hotkeys_page.cmb_motion_mode, &Config::motion_emulation);
+    on_combo(m_hotkeys_page.cmb_motion_stick, &Config::motion_emulation_stick);
+    on_combo(m_hotkeys_page.cmb_motion_button, &Config::motion_emulation_button);
+    connect(m_hotkeys_page.slider_motion_angle, &QSlider::valueChanged, this, [this](int value) {
+        m_emuenv.cfg.motion_emulation_max_angle = static_cast<float>(value);
+        m_hotkeys_page.lbl_motion_angle->setText(QStringLiteral("%1°").arg(value));
+        save_config();
+    });
+    refresh_motion_emulation_settings();
     content_layout->addStretch();
 
     connect(m_hotkeys_page.btn_reset, &QPushButton::clicked, this, &ControlsDialog::reset_keyboard_defaults);
@@ -839,6 +903,22 @@ void ControlsDialog::set_analog_multiplier(float value) {
     refresh_shared_controller_settings();
 }
 
+void ControlsDialog::refresh_motion_emulation_settings() {
+    const auto &cfg = m_emuenv.cfg;
+    const auto select = [](QComboBox *combo, int value) {
+        const QSignalBlocker blocker(combo);
+        const int idx = combo->findData(value);
+        combo->setCurrentIndex(idx >= 0 ? idx : 0);
+    };
+    select(m_hotkeys_page.cmb_motion_mode, cfg.motion_emulation);
+    select(m_hotkeys_page.cmb_motion_stick, cfg.motion_emulation_stick);
+    select(m_hotkeys_page.cmb_motion_button, cfg.motion_emulation_button);
+    const int angle = std::clamp(static_cast<int>(std::lround(cfg.motion_emulation_max_angle)), 10, 89);
+    const QSignalBlocker blocker(m_hotkeys_page.slider_motion_angle);
+    m_hotkeys_page.slider_motion_angle->setValue(angle);
+    m_hotkeys_page.lbl_motion_angle->setText(QStringLiteral("%1°").arg(angle));
+}
+
 void ControlsDialog::set_motion_disabled(bool disabled) {
     m_emuenv.cfg.disable_motion = disabled;
     save_config();
@@ -890,6 +970,8 @@ void ControlsDialog::init_keyboard_bindings() {
         { m_hotkeys_page.btn_alt_pinch_out_alt, &cfg.keyboard_alternate_pinch_out_alt },
         { m_hotkeys_page.btn_exit, &cfg.keyboard_gui_exit },
         { m_hotkeys_page.btn_exit_alt, &cfg.keyboard_gui_exit_alt },
+        { m_hotkeys_page.btn_motion_tilt, &cfg.keyboard_motion_tilt },
+        { m_hotkeys_page.btn_motion_tilt_alt, &cfg.keyboard_motion_tilt_alt },
         { m_keyboard_page.btn_dpad_up_alt, &cfg.keyboard_button_up_alt },
         { m_keyboard_page.btn_dpad_down_alt, &cfg.keyboard_button_down_alt },
         { m_keyboard_page.btn_dpad_left_alt, &cfg.keyboard_button_left_alt },

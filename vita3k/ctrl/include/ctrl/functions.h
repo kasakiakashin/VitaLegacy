@@ -30,4 +30,12 @@ SceCtrlExternalInputMode get_type_of_controller(CtrlState &state, int port);
 SceUInt32 ctrl_peek_buttons(EmuEnvState &emuenv, int port);
 int ctrl_get(const SceUID thread_id, EmuEnvState &emuenv, int port, SceCtrlData2 *pData, SceUInt32 count, bool negative, bool is_peek, bool is_v2, bool from_ext);
 void refresh_controllers(CtrlState &state, EmuEnvState &emuenv);
+// Motion emulation input, read without a guest call: the raw stick position chosen in the
+// settings (keyboard + every pad, x/y in [-1, 1]) and whether the tilt key/button is held.
+struct MotionEmulationInput {
+    float stick_x = 0.f;
+    float stick_y = 0.f;
+    bool tilt_held = false;
+};
+MotionEmulationInput ctrl_get_motion_emulation_input(EmuEnvState &emuenv);
 void update_keyboard_state(EmuEnvState &emuenv, const std::function<bool(input::PhysicalKeyCode)> &key_held);

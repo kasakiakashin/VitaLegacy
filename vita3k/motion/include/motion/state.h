@@ -55,6 +55,17 @@ struct MotionState {
     bool has_device_motion_support = false;
     bool is_sampling = false;
 
+    // Motion emulation (tilt with a stick, for hosts and pads without a motion sensor)
+    struct Emulation {
+        bool tilting = false; // the stick drives the sensor right now
+        bool toggled = false; // toggle mode: tilt is on
+        bool prev_held = false; // tilt key/button state at the previous tick
+        bool feeding = false; // the emulation writes the sensor values (instead of a real sensor)
+        float pitch = 0.f; // radians, rotation around the x axis (top edge away is positive)
+        float roll = 0.f; // radians, rotation around the y axis (right edge down is positive)
+        uint64_t last_us = 0;
+    } emulation;
+
     void init();
     void clear_device_motion_support();
     void refresh_device_motion_support();
@@ -62,3 +73,9 @@ struct MotionState {
     void start_sensor_sampling();
     void reset_runtime();
 };
+
+struct EmuEnvState;
+// Whether the game gets motion data: a real sensor (device or pad) or the motion emulation.
+bool motion_has_input(EmuEnvState &emuenv);
+// Called at 60 Hz before refresh_motion: turns the tilt stick into accelerometer/gyroscope values.
+void update_motion_emulation(EmuEnvState &emuenv);

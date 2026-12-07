@@ -102,6 +102,7 @@ void update_keyboard_state(EmuEnvState &emuenv, const std::function<bool(input::
     kb.axes[1] = axes[1];
     kb.axes[2] = axes[2];
     kb.axes[3] = axes[3];
+    kb.motion_tilt_held = is_pressed(cfg.keyboard_motion_tilt, cfg.keyboard_motion_tilt_alt);
 }
 
 static int reserve_port(CtrlState &state) {
@@ -211,10 +212,13 @@ static void apply_keyboard(uint32_t *buttons, float axes[4], bool ext, EmuEnvSta
     const uint32_t kb_buttons = ext ? kb.buttons_ext : kb.buttons;
 
     *buttons |= kb_buttons;
-    axes[0] += kb.axes[0];
-    axes[1] += kb.axes[1];
-    axes[2] += kb.axes[2];
-    axes[3] += kb.axes[3];
+    const bool tilting = emuenv.ctrl.motion_tilt_active.load(std::memory_order_relaxed);
+    const int tilt_first = emuenv.cfg.motion_emulation_stick == 0 ? 0 : 2;
+    for (int i = 0; i < 4; i++) {
+        if (tilting && (i == tilt_first || i == tilt_first + 1))
+            continue; // the stick used for the tilt is not seen by the game
+        axes[i] += kb.axes[i];
+    }
 }
 
 static std::array<ControllerBinding, 13> get_controller_bindings(EmuEnvState &emuenv) {
@@ -298,11 +302,63 @@ static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[
         }
     }
 
+    const bool tilting = emuenv.ctrl.motion_tilt_active.load(std::memory_order_relaxed);
+    const int tilt_button = emuenv.cfg.motion_emulation_button;
+    if ((emuenv.cfg.motion_emulation != 0) && (tilt_button >= 0) && SDL_GetGamepadButton(controller, static_cast<SDL_GamepadButton>(tilt_button))) {
+        // the tilt button belongs to the motion emulation: hide what it is bound to from the game
+        const auto hide = [&](const auto &bindings) {
+            for (const auto &binding : bindings) {
+                if (binding.controller == tilt_button)
+                    *buttons &= ~binding.button;
+            }
+        };
+        if (ext)
+            hide(get_controller_bindings_ext(emuenv));
+        else
+            hide(get_controller_bindings(emuenv));
+    }
+
     auto &analog_multiplier = emuenv.cfg.controller_analog_multiplier;
+    if (tilting) {
+        // the stick used for the tilt is not seen by the game
+        const int first = emuenv.cfg.motion_emulation_stick == 0 ? 0 : 2;
+        for (int i = 0; i < 4; i++) {
+            if (i == first || i == first + 1)
+                continue;
+            axes[i] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[i])), analog_multiplier);
+        }
+        return;
+    }
     axes[0] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[0])), analog_multiplier);
     axes[1] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[1])), analog_multiplier);
     axes[2] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[2])), analog_multiplier);
     axes[3] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[3])), analog_multiplier);
+}
+
+MotionEmulationInput ctrl_get_motion_emulation_input(EmuEnvState &emuenv) {
+    std::lock_guard<std::mutex> guard(emuenv.ctrl.mutex);
+    const auto &cfg = emuenv.cfg;
+    const auto &kb = emuenv.ctrl.keyboard_state;
+    const int first = cfg.motion_emulation_stick == 0 ? 0 : 2;
+
+    MotionEmulationInput input;
+    input.stick_x = kb.axes[first];
+    input.stick_y = kb.axes[first + 1];
+    input.tilt_held = kb.motion_tilt_held;
+
+    const auto &axis_binds = cfg.controller_axis_binds;
+    for (const auto &[_, controller] : emuenv.ctrl.controllers) {
+        SDL_Gamepad *pad = controller.controller.get();
+        if (axis_binds.size() > static_cast<size_t>(first + 1)) {
+            input.stick_x += axis_to_axis(SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(axis_binds[first])), 1.0f);
+            input.stick_y += axis_to_axis(SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(axis_binds[first + 1])), 1.0f);
+        }
+        if ((cfg.motion_emulation_button >= 0) && SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(cfg.motion_emulation_button)))
+            input.tilt_held = true;
+    }
+    input.stick_x = std::clamp(input.stick_x, -1.f, 1.f);
+    input.stick_y = std::clamp(input.stick_y, -1.f, 1.f);
+    return input;
 }
 
 static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool negative, bool from_ext_function, SceUInt32 &buttons, SceUInt8 &lx, SceUInt8 &ly, SceUInt8 &rx, SceUInt8 &ry) {

@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <QComboBox>
+
 #include <emuenv/state.h>
 #include <input/physical_key.h>
 
@@ -133,6 +135,13 @@ private:
         QPushButton *btn_alt_pinch_out_alt = nullptr;
         QPushButton *btn_exit = nullptr;
         QPushButton *btn_exit_alt = nullptr;
+        QPushButton *btn_motion_tilt = nullptr;
+        QPushButton *btn_motion_tilt_alt = nullptr;
+        QComboBox *cmb_motion_mode = nullptr;
+        QComboBox *cmb_motion_stick = nullptr;
+        QComboBox *cmb_motion_button = nullptr;
+        QSlider *slider_motion_angle = nullptr;
+        QLabel *lbl_motion_angle = nullptr;
         QPushButton *btn_reset = nullptr;
     };
 
@@ -202,6 +211,7 @@ private:
     void refresh_shared_controller_settings();
     void set_analog_multiplier(float value);
     void set_motion_disabled(bool disabled);
+    void refresh_motion_emulation_settings();
 
     void init_keyboard_bindings();
     void refresh_all_keyboard_labels();

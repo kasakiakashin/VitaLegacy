@@ -19,11 +19,15 @@
 #include <motion/functions.h>
 #include <motion/state.h>
 
+#include <config/state.h>
+#include <ctrl/functions.h>
 #include <ctrl/state.h>
 
 #include <util/log.h>
 
 #include <SDL3/SDL_gamepad.h>
+#include <algorithm>
+#include <cmath>
 #include <numbers>
 
 void set_display_rotation(MotionState &state, int rotation) {
@@ -139,6 +143,7 @@ void MotionState::reset_runtime() {
     last_accel_timestamp = 0;
     last_updated_gyro_timestamp = 0;
     last_updated_accel_timestamp = 0;
+    emulation = {};
 }
 
 SceFVector3 get_acceleration(const MotionState &state) {
@@ -212,6 +217,10 @@ static void handle_motion_event(EmuEnvState &emuenv, int32_t sensor_type, const 
     if (!emuenv.motion.is_sampling)
         return;
 
+    // the motion emulation owns the sensor values while it tilts
+    if (emuenv.motion.emulation.feeding)
+        return;
+
     if (!emuenv.ctrl.has_motion_support && !emuenv.motion.has_device_motion_support)
         return;
 
@@ -268,7 +277,7 @@ void refresh_motion(MotionState &state, CtrlState &ctrl_state) {
     if (!state.is_sampling)
         return;
 
-    if (!ctrl_state.has_motion_support && !state.has_device_motion_support)
+    if (!ctrl_state.has_motion_support && !state.has_device_motion_support && !state.emulation.feeding)
         return;
 
     state.motion_data.UpdateOrientation(state.last_updated_accel_timestamp - state.last_accel_timestamp);
@@ -279,4 +288,82 @@ void refresh_motion(MotionState &state, CtrlState &ctrl_state) {
     state.last_gyro_timestamp = state.last_updated_gyro_timestamp;
 
     state.last_counter++;
+}
+
+bool motion_has_input(EmuEnvState &emuenv) {
+    if (emuenv.cfg.disable_motion)
+        return false;
+    return emuenv.ctrl.has_motion_support || emuenv.motion.has_device_motion_support || (emuenv.cfg.motion_emulation != 0);
+}
+
+void update_motion_emulation(EmuEnvState &emuenv) {
+    MotionState &state = emuenv.motion;
+    auto &emu = state.emulation;
+    const auto &cfg = emuenv.cfg;
+
+    if (!state.is_sampling || cfg.disable_motion || (cfg.motion_emulation == 0)) {
+        emuenv.ctrl.motion_tilt_active.store(false, std::memory_order_relaxed);
+        emu = {};
+        return;
+    }
+
+    const MotionEmulationInput input = ctrl_get_motion_emulation_input(emuenv);
+
+    // 1 = tilt while the key/button is held, 2 = the key/button toggles the tilt
+    if (cfg.motion_emulation == 2) {
+        if (input.tilt_held && !emu.prev_held)
+            emu.toggled = !emu.toggled;
+        emu.tilting = emu.toggled;
+    } else {
+        emu.tilting = input.tilt_held;
+    }
+    emu.prev_held = input.tilt_held;
+    emuenv.ctrl.motion_tilt_active.store(emu.tilting, std::memory_order_relaxed);
+
+    const uint64_t now_us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const float dt = emu.last_us ? std::clamp((now_us - emu.last_us) / 1e6f, 1e-4f, 0.1f) : (1.f / 60.f);
+    emu.last_us = now_us;
+
+    // target pose: the stick position scaled to the max angle, back to flat when not tilting
+    const float max_angle = std::clamp(cfg.motion_emulation_max_angle, 5.f, 89.f) * std::numbers::pi_v<float> / 180.f;
+    const float target_roll = emu.tilting ? input.stick_x * max_angle : 0.f;
+    const float target_pitch = emu.tilting ? input.stick_y * max_angle : 0.f;
+
+    // smooth the movement (about 50 ms time constant) so the gyroscope does not spike
+    const float k = 1.f - std::exp(-dt / 0.05f);
+    const float new_roll = emu.roll + (target_roll - emu.roll) * k;
+    const float new_pitch = emu.pitch + (target_pitch - emu.pitch) * k;
+    const float roll_rate = (new_roll - emu.roll) / dt;
+    const float pitch_rate = (new_pitch - emu.pitch) / dt;
+    emu.roll = new_roll;
+    emu.pitch = new_pitch;
+
+    // With a real sensor, only take over while tilting (and while coming back to flat);
+    // without one, the emulation always feeds the sensor (flat at rest).
+    const bool has_real_sensor = emuenv.ctrl.has_motion_support || state.has_device_motion_support;
+    const bool settled = std::abs(emu.roll) < 1e-3f && std::abs(emu.pitch) < 1e-3f;
+    emu.feeding = !has_real_sensor || emu.tilting || !settled;
+    if (!emu.feeding)
+        return;
+
+    // Gravity in the console frame (x right, y top, z out of the screen; flat = (0, 0, -1) G)
+    // for the console rotated by R = Rx(pitch) * Ry(roll).
+    const Util::Vec3f accel = {
+        std::sin(emu.roll) * std::cos(emu.pitch),
+        -std::sin(emu.pitch),
+        -std::cos(emu.roll) * std::cos(emu.pitch),
+    };
+    // body angular velocity of R = Rx(pitch) * Ry(roll): Ry^T * (pitch', 0, 0) + (0, roll', 0),
+    // in revolutions per second, as MotionInput stores it
+    const Util::Vec3f gyro = Util::Vec3f{
+        pitch_rate * std::cos(emu.roll),
+        roll_rate,
+        pitch_rate * std::sin(emu.roll),
+    } / (2.f * std::numbers::pi_v<float>);
+
+    std::lock_guard<std::mutex> guard(state.mutex);
+    state.motion_data.SetAcceleration(accel);
+    state.motion_data.SetGyroscope(gyro);
+    state.last_updated_accel_timestamp = now_us;
+    state.last_updated_gyro_timestamp = now_us;
 }

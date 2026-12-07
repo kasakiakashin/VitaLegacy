@@ -58,6 +58,7 @@ struct VirtualKeyboardState {
     uint32_t buttons = 0;
     uint32_t buttons_ext = 0;
     float axes[4] = {};
+    bool motion_tilt_held = false; // the motion emulation key is held
 };
 
 struct CtrlState {
@@ -74,6 +75,10 @@ struct CtrlState {
     uint64_t last_vcount[5] = {}; // sceCtrl ports.
 
     VirtualKeyboardState keyboard_state;
+
+    // Motion emulation: while tilting, the chosen stick drives the emulated motion sensor
+    // and is hidden from the game. Written by the display thread, read by the guest threads.
+    std::atomic<bool> motion_tilt_active{ false };
 
     std::atomic<bool> overlay_input_intercepted{ false };
 
@@ -93,6 +98,7 @@ struct CtrlState {
         input_mode_ext = SCE_CTRL_MODE_DIGITAL;
         std::fill_n(last_vcount, 5, 0);
         keyboard_state = {};
+        motion_tilt_active.store(false, std::memory_order_relaxed);
         overlay_input_intercepted.store(false, std::memory_order_relaxed);
         overlay_mouse.x.store(0.f, std::memory_order_relaxed);
         overlay_mouse.y.store(0.f, std::memory_order_relaxed);
