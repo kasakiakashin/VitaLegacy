@@ -13,6 +13,18 @@ VitaLegacy é um fork do [Vita3K](https://github.com/vita3k/vita3k) com estas ad
 
 Executável compilado (Windows, Release): `H:\vita3k-build\bin\Release\Vita3K.exe`
 
+## Download
+
+Cada push na branch `main` gera o Release **continuous**: https://github.com/kasakiakashin/VitaLegacy/releases/tag/continuous
+
+- PC (Windows): `windows-latest.zip`
+- Celular (Android): `android-latest.apk`
+- Linux: `.AppImage`; macOS: `.dmg`
+
+Para os saves na nuvem funcionarem nessas builds, cadastre em *Settings → Secrets and variables → Actions* do repositório os segredos `GOOGLE_CLIENT_ID_DESKTOP` e `GOOGLE_CLIENT_SECRET_DESKTOP` (os mesmos valores de `vita3k/cloud_sync/src/drive_config.local.h`). Sem eles, a build sai sem saves na nuvem.
+
+O APK sai sem a assinatura do Vita3K oficial, então não instala por cima dele. Para assinar com uma chave própria, cadastre também `KEYSTORE` (o .jks em base64), `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS` e `SIGNING_KEY_PASSWORD`.
+
 ---
 
 ## 1. Giroscópio
