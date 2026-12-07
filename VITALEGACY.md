@@ -66,7 +66,7 @@ Para não depender de um jogador, rode o servidor em qualquer máquina (VPS, Ras
 vitalegacy-relay --port 27312 --max-room 16
 ```
 
-O executável fica em `H:ita3k-buildita3kdhoc_relayReleaseitalegacy-relay.exe` (alvo CMake `vitalegacy-relay`). Teste do protocolo: `python vita3k/adhoc_relay/tools/test_relay.py IP 27312`.
+O executável fica em `H:\vita3k-build\vita3k\adhoc_relay\Release\vitalegacy-relay.exe` (alvo CMake `vitalegacy-relay`). Teste do protocolo: `python vita3k/adhoc_relay/tools/test_relay.py IP 27312`.
 
 ### Como funciona
 Cada jogador recebe um IP virtual `10.27.x.y`. Datagramas e broadcasts vão por UDP pelo relay e conexões de stream por TCP. O jogo enxerga uma rede ad-hoc comum.
