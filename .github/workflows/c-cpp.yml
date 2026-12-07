@@ -69,6 +69,14 @@ jobs:
       - name: Check out submodules
         run: git submodule update --init --recursive --depth 1 --jobs 8
 
+      # VitaLegacy: the Google Drive OAuth client of the cloud saves, from the repository secrets
+      - name: Write Google Drive config
+        shell: bash
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_DESKTOP }}
+        run: bash ./.ci/write-drive-config.sh
+
       - name: Restore cache
         uses: actions/cache@v6
         if: ${{ matrix.cache_path != '' }}
@@ -303,6 +311,14 @@ jobs:
       - name: Check out submodules
         run: git submodule update --init --recursive --depth 1 --jobs 8
 
+      # VitaLegacy: the Google Drive OAuth client of the cloud saves, from the repository secrets
+      - name: Write Google Drive config
+        shell: bash
+        env:
+          GDRIVE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID_DESKTOP }}
+          GDRIVE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET_DESKTOP }}
+        run: bash ./.ci/write-drive-config.sh
+
       - name: Restore vcpkg binary cache
         uses: actions/cache@v6
         with:
@@ -380,9 +396,13 @@ jobs:
     concurrency:
       group: create-release
       cancel-in-progress: false
+    # VitaLegacy: one "continuous" release on the fork, updated by every push to main
     if: |
-      github.ref == 'refs/heads/master' &&
-      github.repository == 'Vita3K/Vita3K'
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'kasakiakashin/VitaLegacy'
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -409,24 +429,19 @@ jobs:
       - name: Prepare release artifacts
         run: bash ./.ci/release-collect.sh
 
-      - name: Upload to store repository
-        uses: tcnksm/ghr@v0
-        with:
-          tag: ${{ env.BUILD_VARIABLE }}
-          path: artifacts-store/
-          owner: ${{ github.repository_owner }}
-          repository: Vita3K-builds
-          name: "Build: ${{ env.BUILD_VARIABLE }}"
-          body: "Corresponding commit: [${{ env.LAST_COMMIT_MESSAGE }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }}) (${{ env.COMMITTER_NAME }})"
-          token: ${{ secrets.STORE_TOKEN }}
-
-      - name: Upload to master repository
+      - name: Upload the release
         uses: tcnksm/ghr@v0
         with:
           tag: continuous
           path: artifacts-master/
           delete: "true"
           owner: ${{ github.repository_owner }}
-          repository: Vita3K
-          name: "Automatic CI builds"
-          body: "Corresponding commit: ${{ github.sha }}\nVita3K Build: ${{ env.BUILD_VARIABLE }}"
+          repository: ${{ github.event.repository.name }}
+          name: "VitaLegacy - build ${{ env.BUILD_VARIABLE }}"
+          body: |
+            Build automática do commit [${{ env.LAST_COMMIT_MESSAGE }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }}).
+
+            **PC (Windows):** windows-latest.zip
+            **Celular (Android):** android-latest.apk
+            Linux: *.AppImage ou ubuntu-latest.zip · macOS: macos-*.dmg
+          token: ${{ secrets.GITHUB_TOKEN }}

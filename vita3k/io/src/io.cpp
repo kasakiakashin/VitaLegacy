@@ -45,12 +45,12 @@
 #include <bit>
 #include <cassert>
 #include <cerrno>
+#include <cloud_sync/google_drive.h>
 #include <cstdio>
 #include <iostream>
 #include <iterator>
 #include <optional>
 #include <ranges>
-#include <cloud_sync/google_drive.h>
 
 #include <string>
 #include <string_view>

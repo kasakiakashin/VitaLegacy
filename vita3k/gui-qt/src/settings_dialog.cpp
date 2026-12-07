@@ -18,9 +18,9 @@
 #include "ui_settings_dialog.h"
 
 #include <app/functions.h>
-#include <cloud_sync/google_drive.h>
 #include <app/state.h>
 #include <audio/state.h>
+#include <cloud_sync/google_drive.h>
 #include <compat/state.h>
 #include <config/functions.h>
 #include <config/settings.h>
@@ -46,14 +46,11 @@
 #include <QCompleter>
 #include <QDateTime>
 #include <QDesktopServices>
-#include <QGroupBox>
-#include <QTimer>
-#include <QUrl>
-#include <QVBoxLayout>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QGridLayout>
+#include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLayout>
@@ -68,6 +65,8 @@
 #include <QStringList>
 #include <QTabBar>
 #include <QTextDocument>
+#include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QtGlobal>
 
