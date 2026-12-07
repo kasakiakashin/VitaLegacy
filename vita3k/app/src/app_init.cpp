@@ -75,6 +75,8 @@
 #include <pwd.h>
 #endif
 
+#include <cloud_sync/google_drive.h>
+
 #include <algorithm>
 #include <fstream>
 
@@ -509,6 +511,9 @@ void shutdown_app_runtime(EmuEnvState &state) {
     state.http.deinit();
 
     state.net.deinit();
+
+    // Cloud saves: what the game saved goes up now
+    cloud::notify_game_exit(state.io.savedata);
 
     io_deinit(state.io);
 

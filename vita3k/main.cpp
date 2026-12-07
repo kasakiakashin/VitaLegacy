@@ -65,6 +65,8 @@
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_main.h>
 
+#include <cloud_sync/google_drive.h>
+
 #include <cstdlib>
 #include <optional>
 
@@ -285,6 +287,7 @@ int main(int argc, char *argv[]) {
         };
 
         const int exit_code = sdl_frontend::run(emuenv, session, AppLaunchRequest{ .app_path = *emuenv.cfg.run_app_path }, hooks);
+        cloud::shutdown();
 #ifdef _WIN32
         CoUninitialize();
 #endif
@@ -295,6 +298,10 @@ int main(int argc, char *argv[]) {
     auto gui_settings = std::make_shared<GuiSettings>(gui_configs_dir, emuenv.static_assets_path / "data" / "gui-configs" / "custom-themes");
     auto persistent_settings = std::make_shared<PersistentSettings>(gui_configs_dir);
 
+    // Destroyed after the window, so the uploads of a game closed with it still go out
+    struct CloudShutdown {
+        ~CloudShutdown() { cloud::shutdown(); }
+    } cloud_shutdown;
     MainWindow mainwindow(emuenv, gui_settings, persistent_settings, admin_priv);
 
     mainwindow.show();

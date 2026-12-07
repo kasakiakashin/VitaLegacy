@@ -8,6 +8,7 @@ VitaLegacy é um fork do [Vita3K](https://github.com/vita3k/vita3k) com estas ad
 | Desbloqueio de FPS (30 → 60) por jogo | Pronto, falta testar em jogo |
 | Ad-hoc pela internet (túnel P2P via relay) | Pronto; servidor e túnel testados automaticamente |
 | SceNetAdhocMatching (lobby ad-hoc usado por vários jogos) | Implementado, falta testar em jogo |
+| Saves na nuvem (Google Drive) | Pronto; login, HTTPS e PKCE testados, falta testar com sua conta |
 | Save states | **Ainda não** (veja o fim deste arquivo) |
 
 Executável compilado (Windows, Release): `H:\vita3k-build\bin\Release\Vita3K.exe`
@@ -71,7 +72,18 @@ O executável fica em `H:\vita3k-build\vita3k\adhoc_relay\Release\vitalegacy-rel
 ### Como funciona
 Cada jogador recebe um IP virtual `10.27.x.y`. Datagramas e broadcasts vão por UDP pelo relay e conexões de stream por TCP. O jogo enxerga uma rede ad-hoc comum.
 
-## 4. Save states
+## 4. Saves na nuvem (Google Drive)
+
+Funciona do mesmo jeito que no PPSSPP Legacy:
+1. *Configurações → Network → Cloud saves (Google Drive)*.
+2. Clique em **Connect Google account**. O navegador abre; escolha a conta e autorize. Se aparecer "O Google não verificou este app", clique em *Avançado → Acessar*.
+3. Marque **Sync my saves with Google Drive** e clique em **Save**.
+
+Depois disso é automático: antes do jogo abrir, alguns segundos depois de cada save e ao fechar o jogo. Também dá para clicar em **Sync now**. Os saves ficam na pasta `VitaLegacy_Saves` do seu Drive, uma subpasta por jogo. Antes de baixar por cima de um save local, o emulador guarda uma cópia em `ux0/user/00/savedata_backup/`.
+
+O build local já usa o mesmo cliente OAuth do PPSSPP Legacy. Ele fica em um arquivo ignorado pelo git, então não vai para o GitHub. Detalhes em [vita3k/cloud_sync/README.md](vita3k/cloud_sync/README.md).
+
+## 5. Save states
 
 Não foram incluídos. O motivo é técnico: no Vita3K cada thread do jogo roda numa thread real do PC, e quem está esperando dentro de uma chamada do sistema (semáforo, mutex, áudio, GPU) está parado no meio de código C++. Para salvar e restaurar com segurança seria preciso:
 - serializar todos os objetos do kernel e suas filas de espera;

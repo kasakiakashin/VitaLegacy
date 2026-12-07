@@ -221,6 +221,7 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(std::string, "adhoc-relay-room", std::string{ "vitalegacy" }, adhoc_relay_room)                \
     code(bool, "adhoc-relay-host", false, adhoc_relay_host)                                             \
     code(int, "adhoc-relay-host-port", 27312, adhoc_relay_host_port)                                    \
+    code(bool, "cloud-save-gdrive", false, cloud_save_gdrive)                                           \
     code(int, "front-camera-type", 2, front_camera_type)                                                \
     code(std::string, "front-camera-id", std::string{}, front_camera_id)                                \
     code(std::string, "front-camera-image", std::string{}, front_camera_image)                          \

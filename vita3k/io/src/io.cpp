@@ -50,6 +50,8 @@
 #include <iterator>
 #include <optional>
 #include <ranges>
+#include <cloud_sync/google_drive.h>
+
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1613,6 +1615,9 @@ int close_file(IOState &io, const SceUID fd, const char *export_name) {
             LOG_ERROR("Failed to close file fd {}: host errno {}", log_hex(fd), errno);
             return IO_ERROR(SCE_ERROR_ERRNO_EIO);
         }
+        // Cloud saves: a save file was written
+        if (opened_file->can_write_file() && std::string_view(opened_file->get_vita_loc()).starts_with("savedata0:"))
+            cloud::notify_saved(io.savedata);
     }
 
     return 0;

@@ -104,6 +104,7 @@ target_link_libraries(gui-qt PUBLIC
     vita3k::qt6
 
     cheat
+    cloud_sync
     config
     ctrl
     dialog

@@ -18,6 +18,7 @@
 #include "ui_settings_dialog.h"
 
 #include <app/functions.h>
+#include <cloud_sync/google_drive.h>
 #include <app/state.h>
 #include <audio/state.h>
 #include <compat/state.h>
@@ -43,6 +44,12 @@
 #include <QColorDialog>
 #include <QComboBox>
 #include <QCompleter>
+#include <QDateTime>
+#include <QDesktopServices>
+#include <QGroupBox>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFontDatabase>
@@ -543,6 +550,7 @@ void SettingsDialog::load_config() {
     update_http_retry_labels();
     populate_adhoc_list();
     setup_internet_adhoc();
+    setup_cloud_save();
 
     m_ui->show_welcome->setChecked(emuenv.cfg.show_welcome);
     m_ui->warn_missing_firmware->setChecked(emuenv.cfg.warn_missing_firmware);
@@ -716,6 +724,8 @@ void SettingsDialog::build_desired_config(Config &desired) const {
         desired.adhoc_relay_host = m_relay_host->isChecked();
         desired.adhoc_relay_host_port = m_relay_port->value();
     }
+    if (m_cloud_enable)
+        desired.cloud_save_gdrive = m_cloud_enable->isChecked();
     desired.show_welcome = m_ui->show_welcome->isChecked();
     desired.warn_missing_firmware = m_ui->warn_missing_firmware->isChecked();
     desired.user_lang = m_ui->ui_language_box->currentData().toString().toStdString();
@@ -998,6 +1008,136 @@ void SettingsDialog::update_internet_adhoc_widgets() {
     m_relay_widgets->setVisible(internet);
     m_relay_port->setEnabled(m_relay_host->isChecked());
     m_ui->adhoc_address_box->setEnabled(!internet);
+}
+
+void SettingsDialog::setup_cloud_save() {
+    if (!m_cloud_group) {
+        m_cloud_group = new QGroupBox(tr("Cloud saves (Google Drive)"), m_ui->gb_adhoc->parentWidget());
+        auto *box = new QVBoxLayout(m_cloud_group);
+
+        m_cloud_enable = new QCheckBox(tr("Sync my saves with Google Drive"), m_cloud_group);
+        m_cloud_enable->setToolTip(tr("Keeps your saves in a VitaLegacy_Saves folder on your Google Drive, so you can continue on another PC or phone.\n"
+                                      "Syncs before a game starts, a few seconds after it saves, and when it closes. "
+                                      "Before a download replaces a save, the local copy goes to ux0/user/<user>/savedata_backup."));
+        box->addWidget(m_cloud_enable);
+
+        auto *row = new QHBoxLayout();
+        m_cloud_account = new QLabel(m_cloud_group);
+        m_cloud_account->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        row->addWidget(m_cloud_account, 1);
+        m_cloud_connect = new QPushButton(m_cloud_group);
+        row->addWidget(m_cloud_connect);
+        m_cloud_sync_now = new QPushButton(tr("Sync now"), m_cloud_group);
+        row->addWidget(m_cloud_sync_now);
+        box->addLayout(row);
+
+        m_cloud_status = new QLabel(m_cloud_group);
+        m_cloud_status->setWordWrap(true);
+        box->addWidget(m_cloud_status);
+
+        // Right under the ad-hoc group on the Network page
+        if (auto *parent_layout = qobject_cast<QBoxLayout *>(m_ui->gb_adhoc->parentWidget()->layout()))
+            parent_layout->insertWidget(parent_layout->indexOf(m_ui->gb_adhoc) + 1, m_cloud_group);
+        else if (m_ui->gb_adhoc->parentWidget()->layout())
+            m_ui->gb_adhoc->parentWidget()->layout()->addWidget(m_cloud_group);
+
+        connect(m_cloud_enable, &QCheckBox::toggled, this, [this](bool checked) {
+            cloud::set_enabled(checked);
+            mark_dirty();
+            update_cloud_save_widgets();
+        });
+        connect(m_cloud_connect, &QPushButton::clicked, this, [this] {
+            switch (cloud::auth_state()) {
+            case cloud::AuthState::SignedIn:
+                if (QMessageBox::question(this, tr("Disconnect Google account"),
+                        tr("Disconnect your Google account? Your saves stay on this computer and on Google Drive."))
+                    == QMessageBox::Yes)
+                    cloud::sign_out();
+                break;
+            case cloud::AuthState::WaitingForBrowser:
+                cloud::cancel_sign_in();
+                break;
+            case cloud::AuthState::SignedOut: {
+                const std::string url = cloud::start_sign_in();
+                if (!url.empty())
+                    QDesktopServices::openUrl(QUrl(QString::fromStdString(url)));
+                break;
+            }
+            case cloud::AuthState::NotConfigured: break;
+            }
+            update_cloud_save_widgets();
+        });
+        connect(m_cloud_sync_now, &QPushButton::clicked, this, [this] {
+            cloud::sync_all_now();
+            update_cloud_save_widgets();
+        });
+
+        m_cloud_timer = new QTimer(this);
+        m_cloud_timer->setInterval(500);
+        connect(m_cloud_timer, &QTimer::timeout, this, [this] { update_cloud_save_widgets(); });
+        m_cloud_timer->start();
+    }
+    cloud::set_paths(emuenv.config_path, emuenv.vita_fs_path / "ux0/user" / emuenv.io.user_id / "savedata");
+    cloud::set_enabled(emuenv.cfg.cloud_save_gdrive);
+    const QSignalBlocker blocker(m_cloud_enable);
+    m_cloud_enable->setChecked(emuenv.cfg.cloud_save_gdrive);
+    update_cloud_save_widgets();
+}
+
+void SettingsDialog::update_cloud_save_widgets() {
+    const cloud::AuthState state = cloud::auth_state();
+    const bool signed_in = state == cloud::AuthState::SignedIn;
+    switch (state) {
+    case cloud::AuthState::NotConfigured:
+        m_cloud_account->setText(tr("This build has no Google client. See cloud_sync/README.md to set one up."));
+        m_cloud_connect->setText(tr("Connect Google account"));
+        break;
+    case cloud::AuthState::SignedOut:
+        m_cloud_account->setText(tr("No Google account connected."));
+        m_cloud_connect->setText(tr("Connect Google account"));
+        break;
+    case cloud::AuthState::WaitingForBrowser:
+        m_cloud_account->setText(tr("Finish the sign-in in your browser..."));
+        m_cloud_connect->setText(tr("Cancel"));
+        break;
+    case cloud::AuthState::SignedIn: {
+        const QString account = QString::fromStdString(cloud::account_name());
+        m_cloud_account->setText(account.isEmpty() ? tr("Google account connected.") : tr("Connected as %1").arg(account));
+        m_cloud_connect->setText(tr("Disconnect"));
+        break;
+    }
+    }
+    m_cloud_connect->setEnabled(state != cloud::AuthState::NotConfigured);
+    m_cloud_sync_now->setEnabled(signed_in && m_cloud_enable->isChecked() && !cloud::is_busy());
+
+    QString text;
+    const std::string auth_error = cloud::auth_error();
+    if (!signed_in && !auth_error.empty()) {
+        text = tr("Sign-in: %1").arg(QString::fromStdString(auth_error));
+    } else {
+        const cloud::Status status = cloud::status();
+        switch (status.phase) {
+        case cloud::Phase::Off:
+            text = signed_in ? tr("Sync is off.") : QString();
+            break;
+        case cloud::Phase::Idle:
+            text = tr("Ready. Saves sync when a game starts, saves and closes.");
+            break;
+        case cloud::Phase::Syncing:
+            text = tr("Syncing... (%1 up, %2 down)").arg(status.uploaded).arg(status.downloaded);
+            break;
+        case cloud::Phase::Done:
+            text = tr("Last sync: %1 (%2 up, %3 down)")
+                       .arg(QDateTime::fromSecsSinceEpoch(status.finished_at).toString(QStringLiteral("dd/MM/yyyy HH:mm")))
+                       .arg(status.uploaded)
+                       .arg(status.downloaded);
+            break;
+        case cloud::Phase::Failed:
+            text = tr("Sync failed: %1").arg(QString::fromStdString(status.error));
+            break;
+        }
+    }
+    m_cloud_status->setText(text);
 }
 
 void SettingsDialog::update_camera_widgets() {

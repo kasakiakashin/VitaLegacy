@@ -96,6 +96,8 @@ private:
     void populate_adhoc_list();
     void setup_internet_adhoc();
     void update_internet_adhoc_widgets();
+    void setup_cloud_save();
+    void update_cloud_save_widgets();
     void setup_connections();
     void setup_dirty_tracking();
     void update_resolution_label();
@@ -140,5 +142,13 @@ private:
     class QCheckBox *m_relay_host = nullptr;
     class QSpinBox *m_relay_port = nullptr;
     class QWidget *m_relay_widgets = nullptr;
+    // Cloud saves (Google Drive)
+    class QGroupBox *m_cloud_group = nullptr;
+    class QCheckBox *m_cloud_enable = nullptr;
+    class QLabel *m_cloud_account = nullptr;
+    class QLabel *m_cloud_status = nullptr;
+    class QPushButton *m_cloud_connect = nullptr;
+    class QPushButton *m_cloud_sync_now = nullptr;
+    class QTimer *m_cloud_timer = nullptr;
     QString m_current_stylesheet;
 };

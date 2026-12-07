@@ -98,3 +98,6 @@ fastlane/readme.md
 
 # Python caches, from running tools/autotests with pytest directly
 __pycache__/
+
+# Google OAuth client of the build (cloud saves)
+/vita3k/cloud_sync/src/drive_config.local.h

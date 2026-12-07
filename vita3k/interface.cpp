@@ -59,6 +59,8 @@
 
 #include "patch/patch.h"
 
+#include <cloud_sync/google_drive.h>
+
 #include <memory>
 #include <regex>
 
@@ -537,6 +539,11 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
 
     init_device_paths(emuenv.io);
     init_savedata_app_path(emuenv.io, emuenv.vita_fs_path);
+
+    // Cloud saves: bring this game's save up to date before the game reads it
+    cloud::set_paths(emuenv.config_path, emuenv.vita_fs_path / "ux0/user" / emuenv.io.user_id / "savedata");
+    cloud::set_enabled(emuenv.cfg.cloud_save_gdrive);
+    cloud::sync_before_boot(emuenv.io.savedata, 15.0);
 
     // Load param.sfo
     vfs::FileBuffer param_sfo;
