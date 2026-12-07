@@ -20,3 +20,8 @@ target_link_libraries(net PRIVATE util)
 if (WIN32)
     target_link_libraries(net PRIVATE winsock)
 endif()
+
+# End-to-end test of the ad-hoc tunnel (two processes and a relay), built on demand
+add_executable(adhoc-tunnel-test EXCLUDE_FROM_ALL tests/tunnel_test.cpp src/adhoc_tunnel.cpp)
+target_include_directories(adhoc-tunnel-test PRIVATE include)
+target_link_libraries(adhoc-tunnel-test PRIVATE adhoc_relay util)

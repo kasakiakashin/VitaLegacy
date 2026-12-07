@@ -48,6 +48,7 @@
 #include <QFontDatabase>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
 #include <QListWidget>
@@ -541,6 +542,7 @@ void SettingsDialog::load_config() {
     m_ui->http_read_end_sleep->setValue(emuenv.cfg.http_read_end_sleep_ms);
     update_http_retry_labels();
     populate_adhoc_list();
+    setup_internet_adhoc();
 
     m_ui->show_welcome->setChecked(emuenv.cfg.show_welcome);
     m_ui->warn_missing_firmware->setChecked(emuenv.cfg.warn_missing_firmware);
@@ -707,6 +709,13 @@ void SettingsDialog::build_desired_config(Config &desired) const {
     desired.http_read_end_attempts = m_ui->http_read_end_attempts->value();
     desired.http_read_end_sleep_ms = m_ui->http_read_end_sleep->value();
     desired.adhoc_addr = m_ui->adhoc_address_box->currentIndex();
+    if (m_adhoc_mode_box) {
+        desired.adhoc_mode = m_adhoc_mode_box->currentIndex();
+        desired.adhoc_relay_server = m_relay_server->text().trimmed().toStdString();
+        desired.adhoc_relay_room = m_relay_room->text().trimmed().toStdString();
+        desired.adhoc_relay_host = m_relay_host->isChecked();
+        desired.adhoc_relay_host_port = m_relay_port->value();
+    }
     desired.show_welcome = m_ui->show_welcome->isChecked();
     desired.warn_missing_firmware = m_ui->warn_missing_firmware->isChecked();
     desired.user_lang = m_ui->ui_language_box->currentData().toString().toStdString();
@@ -930,6 +939,65 @@ void SettingsDialog::populate_adhoc_list() {
         m_ui->adhoc_address_box->setCurrentIndex(emuenv.cfg.adhoc_addr);
         m_ui->subnet_mask_box->setCurrentIndex(emuenv.cfg.adhoc_addr);
     }
+}
+
+void SettingsDialog::setup_internet_adhoc() {
+    if (!m_adhoc_mode_box) {
+        auto *layout = m_ui->gb_adhoc->layout();
+        auto *mode_label = new QLabel(tr("Ad-hoc mode"), m_ui->gb_adhoc);
+        m_adhoc_mode_box = new QComboBox(m_ui->gb_adhoc);
+        m_adhoc_mode_box->addItem(tr("Local network (LAN)"));
+        m_adhoc_mode_box->addItem(tr("Internet (VitaLegacy relay)"));
+        m_adhoc_mode_box->setToolTip(tr("Internet mode carries the ad-hoc traffic through a relay server, so players on different networks can play together.\n"
+                                        "Everyone must use the same relay server and room name. All players need VitaLegacy."));
+        layout->addWidget(mode_label);
+        layout->addWidget(m_adhoc_mode_box);
+
+        m_relay_widgets = new QWidget(m_ui->gb_adhoc);
+        auto *grid = new QGridLayout(m_relay_widgets);
+        grid->setContentsMargins(0, 4, 0, 0);
+        grid->addWidget(new QLabel(tr("Relay server (host:port)"), m_relay_widgets), 0, 0);
+        m_relay_server = new QLineEdit(m_relay_widgets);
+        m_relay_server->setPlaceholderText(QStringLiteral("example.com:27312"));
+        grid->addWidget(m_relay_server, 0, 1);
+        grid->addWidget(new QLabel(tr("Room"), m_relay_widgets), 1, 0);
+        m_relay_room = new QLineEdit(m_relay_widgets);
+        m_relay_room->setPlaceholderText(QStringLiteral("vitalegacy"));
+        m_relay_room->setMaxLength(31);
+        grid->addWidget(m_relay_room, 1, 1);
+        m_relay_host = new QCheckBox(tr("Host the relay on this computer"), m_relay_widgets);
+        m_relay_host->setToolTip(tr("Runs the relay server inside the emulator while a game runs. The other players connect to your public IP and this port "
+                                    "(forward it on your router, UDP and TCP). Leave the server field empty to join your own relay."));
+        grid->addWidget(m_relay_host, 2, 0);
+        m_relay_port = new QSpinBox(m_relay_widgets);
+        m_relay_port->setRange(1024, 65535);
+        grid->addWidget(m_relay_port, 2, 1);
+        auto *help = new QLabel(tr("Everyone joins the same server and room, then uses the game's ad-hoc menu as usual. "
+                                   "A standalone server, vitalegacy-relay, can run on any PC or VPS."),
+            m_relay_widgets);
+        help->setWordWrap(true);
+        grid->addWidget(help, 3, 0, 1, 2);
+        layout->addWidget(m_relay_widgets);
+
+        connect(m_adhoc_mode_box, &QComboBox::currentIndexChanged, this, [this] { update_internet_adhoc_widgets(); });
+        connect(m_relay_host, &QCheckBox::toggled, this, [this] { update_internet_adhoc_widgets(); });
+        connect(m_relay_server, &QLineEdit::textEdited, this, [this] { mark_dirty(); });
+        connect(m_relay_room, &QLineEdit::textEdited, this, [this] { mark_dirty(); });
+        connect(m_relay_port, &QSpinBox::valueChanged, this, [this] { mark_dirty(); });
+    }
+    m_adhoc_mode_box->setCurrentIndex(std::clamp(emuenv.cfg.adhoc_mode, 0, 1));
+    m_relay_server->setText(QString::fromStdString(emuenv.cfg.adhoc_relay_server));
+    m_relay_room->setText(QString::fromStdString(emuenv.cfg.adhoc_relay_room));
+    m_relay_host->setChecked(emuenv.cfg.adhoc_relay_host);
+    m_relay_port->setValue(std::clamp(emuenv.cfg.adhoc_relay_host_port, 1024, 65535));
+    update_internet_adhoc_widgets();
+}
+
+void SettingsDialog::update_internet_adhoc_widgets() {
+    const bool internet = m_adhoc_mode_box->currentIndex() == 1;
+    m_relay_widgets->setVisible(internet);
+    m_relay_port->setEnabled(m_relay_host->isChecked());
+    m_ui->adhoc_address_box->setEnabled(!internet);
 }
 
 void SettingsDialog::update_camera_widgets() {

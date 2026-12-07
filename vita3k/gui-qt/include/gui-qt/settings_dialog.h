@@ -94,6 +94,8 @@ private:
     void populate_tracy_modules_list();
     void populate_cameras_list();
     void populate_adhoc_list();
+    void setup_internet_adhoc();
+    void update_internet_adhoc_widgets();
     void setup_connections();
     void setup_dirty_tracking();
     void update_resolution_label();
@@ -131,5 +133,12 @@ private:
     fs::path m_pending_vita_fs_path{};
     std::vector<config::RestartRequiredSetting> m_deferred_restart_settings;
     std::unique_ptr<Ui::vita3k_settings_dialog> m_ui;
+    // Internet ad-hoc (VitaLegacy relay)
+    class QComboBox *m_adhoc_mode_box = nullptr;
+    class QLineEdit *m_relay_server = nullptr;
+    class QLineEdit *m_relay_room = nullptr;
+    class QCheckBox *m_relay_host = nullptr;
+    class QSpinBox *m_relay_port = nullptr;
+    class QWidget *m_relay_widgets = nullptr;
     QString m_current_stylesheet;
 };
