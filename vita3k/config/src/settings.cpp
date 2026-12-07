@@ -51,6 +51,7 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.export_textures = cfg.export_textures;
     current.export_as_png = cfg.export_as_png;
     current.vblank_rate = cfg.vblank_rate;
+    current.fps_unlock = cfg.fps_unlock;
     current.shader_cache = cfg.shader_cache;
     current.spirv_shader = cfg.spirv_shader;
     current.texture_cache = cfg.texture_cache;
@@ -97,6 +98,7 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.export_textures = current.export_textures;
     cfg.export_as_png = current.export_as_png;
     cfg.vblank_rate = current.vblank_rate;
+    cfg.fps_unlock = current.fps_unlock;
     cfg.shader_cache = current.shader_cache;
     cfg.spirv_shader = current.spirv_shader;
     cfg.texture_cache = current.texture_cache;
@@ -201,6 +203,7 @@ bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path,
         out.export_textures = gpu.attribute("export-textures").as_bool();
         out.export_as_png = gpu.attribute("export-as-png").as_bool();
         out.vblank_rate = gpu.attribute("vblank-rate").as_int(out.vblank_rate);
+        out.fps_unlock = gpu.attribute("fps-unlock").as_bool(out.fps_unlock);
         out.shader_cache = gpu.attribute("shader-cache").as_bool(true);
         out.spirv_shader = gpu.attribute("spirv-shader").as_bool();
         out.texture_cache = gpu.attribute("texture-cache").as_bool(true);
@@ -290,6 +293,7 @@ bool save_custom_config(const Config::CurrentConfig &cc, const fs::path &config_
     gpu_child.append_attribute("export-textures") = cc.export_textures;
     gpu_child.append_attribute("export-as-png") = cc.export_as_png;
     gpu_child.append_attribute("vblank-rate") = cc.vblank_rate;
+    gpu_child.append_attribute("fps-unlock") = cc.fps_unlock;
     gpu_child.append_attribute("shader-cache") = cc.shader_cache;
     gpu_child.append_attribute("spirv-shader") = cc.spirv_shader;
     gpu_child.append_attribute("texture-cache") = cc.texture_cache;

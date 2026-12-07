@@ -52,6 +52,7 @@ public:
     QString resolution_upscaling;
     QString anisotropic_filtering;
     QString vblank_rate;
+    QString fps_unlock;
     QString export_textures;
     QString import_textures;
     QString texture_export_format;

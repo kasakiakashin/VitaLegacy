@@ -17,6 +17,7 @@
 
 #include "SceDisplay.h"
 
+#include <config/state.h>
 #include <display/functions.h>
 #include <display/state.h>
 #include <io/state.h>
@@ -33,6 +34,12 @@ static SceInt32 display_wait(EmuEnvState &emuenv, SceUID thread_id, SceUInt32 vc
     if (vcount < 1 || vcount > 0xFFFF)
         return SCE_DISPLAY_ERROR_INVALID_VALUE;
     const ThreadStateRef thread = emuenv.kernel.get_thread(thread_id);
+
+    // FPS unlock: halve the frame interval the game asks for (30 fps -> 60 fps, 20 fps -> 60 fps,
+    // 15 fps -> 30 fps). The vblank clock itself stays at 60 Hz, so games that time their logic
+    // with the vblank count or the clock keep their speed; only the frame pacing changes.
+    if (emuenv.cfg.current_config.fps_unlock && vcount > 1)
+        vcount = (vcount == 3) ? 1 : vcount / 2;
 
     // A wait for the set framebuffer ends vcount - 1 vblanks after the one the framebuffer is shown from
     const SceInt32 result = is_since_setbuf

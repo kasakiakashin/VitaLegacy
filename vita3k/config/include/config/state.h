@@ -96,6 +96,7 @@ struct Config {
         bool export_textures = false;
         bool export_as_png = false;
         int vblank_rate = 60;
+        bool fps_unlock = false; // a wait for N > 1 vblanks waits for 1: 30 fps games run at 60
         bool shader_cache = true;
         bool spirv_shader = false;
         bool texture_cache = true;

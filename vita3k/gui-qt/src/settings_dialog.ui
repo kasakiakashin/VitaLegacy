@@ -2970,6 +2970,13 @@ QGroupBox[flat=&quot;true&quot;]::title {
                  <number>8</number>
                 </property>
                 <item>
+                 <widget class="QCheckBox" name="fps_unlock">
+                  <property name="text">
+                   <string>Unlock frame rate (30 FPS games run at 60 FPS)</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
                  <widget class="QCheckBox" name="vblank_rate_follow_screen">
                   <property name="text">
                    <string>Match the refresh rate of the screen</string>

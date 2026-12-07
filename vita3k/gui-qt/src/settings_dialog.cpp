@@ -375,6 +375,7 @@ void SettingsDialog::load_config() {
     m_ui->vblank_rate_slider->setTickInterval(30);
     m_ui->vblank_rate_slider->setValue(m_config.vblank_rate > 0 ? std::clamp(m_config.vblank_rate, 60, 240) : 60);
     m_ui->vblank_rate_follow_screen->setChecked(m_config.vblank_rate <= 0);
+    m_ui->fps_unlock->setChecked(m_config.fps_unlock);
     update_vblank_label();
 
     m_ui->export_textures->setChecked(m_config.export_textures);
@@ -632,6 +633,7 @@ void SettingsDialog::build_desired_config(Config &desired) const {
     current.import_textures = m_ui->import_textures->isChecked();
     current.export_as_png = m_ui->texture_export_format->currentIndex() == 0;
     current.vblank_rate = m_ui->vblank_rate_follow_screen->isChecked() ? 0 : m_ui->vblank_rate_slider->value();
+    current.fps_unlock = m_ui->fps_unlock->isChecked();
     current.shader_cache = m_ui->shader_cache->isChecked();
     current.spirv_shader = m_ui->spirv_shader->isChecked();
     current.gpu_idx = m_ui->gpu_device_box->currentIndex();
@@ -1234,6 +1236,7 @@ void SettingsDialog::setup_connections() {
         { m_ui->gb_vblank_rate, tr("VBlank Frequency"), m_tooltips->vblank_rate },
         { m_ui->vblank_rate_slider, tr("VBlank Frequency"), m_tooltips->vblank_rate },
         { m_ui->vblank_rate_follow_screen, tr("VBlank Frequency"), m_tooltips->vblank_rate },
+        { m_ui->fps_unlock, tr("Unlock Frame Rate"), m_tooltips->fps_unlock },
         { m_ui->export_textures, tr("Export Textures"), m_tooltips->export_textures },
         { m_ui->import_textures, tr("Import Textures"), m_tooltips->import_textures },
         { m_ui->gb_export_format, tr("Texture Exporting Format"), m_tooltips->texture_export_format },
