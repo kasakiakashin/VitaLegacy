@@ -216,6 +216,11 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(int, "http-read-end-attempts", 10, http_read_end_attempts)                                     \
     code(int, "http-read-end-sleep-ms", 250, http_read_end_sleep_ms)                                    \
     code(int, "adhoc-addr", 0, adhoc_addr)                                                              \
+    code(int, "adhoc-mode", 0, adhoc_mode)                                                              \
+    code(std::string, "adhoc-relay-server", std::string{}, adhoc_relay_server)                          \
+    code(std::string, "adhoc-relay-room", std::string{ "vitalegacy" }, adhoc_relay_room)                \
+    code(bool, "adhoc-relay-host", false, adhoc_relay_host)                                             \
+    code(int, "adhoc-relay-host-port", 27312, adhoc_relay_host_port)                                    \
     code(int, "front-camera-type", 2, front_camera_type)                                                \
     code(std::string, "front-camera-id", std::string{}, front_camera_id)                                \
     code(std::string, "front-camera-image", std::string{}, front_camera_image)                          \

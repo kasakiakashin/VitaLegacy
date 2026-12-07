@@ -19,6 +19,8 @@
 
 #include <kernel/state.h>
 
+#include <io/state.h>
+#include <net/adhoc_tunnel.h>
 #include <net/state.h>
 
 #include <util/lock_and_find.h>
@@ -302,6 +304,13 @@ EXPORT(int, sceNetGetMacAddress, SceNetEtherAddr *addr, int flags) {
     if (addr == nullptr) {
         RET_NET_ERRNO(SCE_NET_ERROR_EINVAL);
     }
+    if (adhoc::tunnel_active()) {
+        // a stable MAC made from the virtual IP: locally administered, unique in the room
+        const uint32_t vip = ntohl(adhoc::tunnel_vip());
+        const uint8_t mac[6] = { 0x02, 0x56, 0x4C, 0x1B, static_cast<uint8_t>(vip >> 8), static_cast<uint8_t>(vip) };
+        memcpy(addr->data, mac, sizeof(mac));
+        return 0;
+    }
     const auto selected_addr = net_utils::get_selected_assigned_addr(emuenv.cfg.adhoc_addr);
 #ifdef _WIN32
     IP_ADAPTER_INFO AdapterInfo[16];
@@ -443,6 +452,37 @@ EXPORT(int, sceNetInetPton, int af, const char *src, void *dst) {
     RET_NET_ERRNO(res == 0 ? SCE_NET_ERROR_EINVAL : PosixSocket::translate_return_value(res));
 }
 
+// Internet ad-hoc: host the relay if asked, join the room, and use the virtual IP from then on
+static void start_adhoc_tunnel(EmuEnvState &emuenv) {
+    if (emuenv.cfg.adhoc_mode != 1)
+        return;
+    if (!adhoc::tunnel_active()) {
+        std::string error;
+        std::string server = emuenv.cfg.adhoc_relay_server;
+        if (emuenv.cfg.adhoc_relay_host) {
+            const auto port = static_cast<uint16_t>(emuenv.cfg.adhoc_relay_host_port);
+            if (!adhoc::relay_host_start(port, error))
+                LOG_ERROR("Ad-hoc: could not host the relay: {}", error);
+            else if (server.empty())
+                server = "127.0.0.1:" + std::to_string(port);
+        }
+        if (server.empty()) {
+            LOG_ERROR("Ad-hoc: internet mode is on but no relay server is set (Settings > Network)");
+            return;
+        }
+        adhoc::TunnelConfig config;
+        config.server = server;
+        config.room = emuenv.cfg.adhoc_relay_room;
+        config.nickname = emuenv.io.user_name.empty() ? std::string("Player") : emuenv.io.user_name;
+        if (!adhoc::tunnel_start(config, 5000, error)) {
+            LOG_ERROR("Ad-hoc: could not join the relay: {}", error);
+            return;
+        }
+    }
+    emuenv.net.netAddr = adhoc::tunnel_vip();
+    emuenv.net.broadcastAddr = adhoc::tunnel_broadcast();
+}
+
 EXPORT(int, sceNetInit, SceNetInitParam *param) {
     TRACY_FUNC(sceNetInit, param);
     if (emuenv.net.inited)
@@ -461,6 +501,7 @@ EXPORT(int, sceNetInit, SceNetInitParam *param) {
     emuenv.net.resolver_id = ++emuenv.net.next_id;
     net_utils::init_address(emuenv.cfg.adhoc_addr, emuenv.net.netAddr, emuenv.net.broadcastAddr);
     emuenv.net.current_addr_index = emuenv.cfg.adhoc_addr;
+    start_adhoc_tunnel(emuenv);
     return 0;
 }
 

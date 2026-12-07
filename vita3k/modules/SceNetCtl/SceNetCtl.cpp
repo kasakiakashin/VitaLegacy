@@ -23,6 +23,7 @@
 
 #include <dialog/state.h>
 #include <kernel/state.h>
+#include <net/adhoc_tunnel.h>
 #include <net/state.h>
 #include <net/types.h>
 #include <packages/sfo.h>
@@ -261,7 +262,7 @@ static void adhoc_thread(EmuEnvState &emuenv, int thread_id) {
             continue;
         }
 
-        if (emuenv.cfg.adhoc_addr != emuenv.net.current_addr_index) {
+        if (!adhoc::tunnel_active() && (emuenv.cfg.adhoc_addr != emuenv.net.current_addr_index)) {
             // If address has changed, reinitialize the network address and broadcast address
             std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
             net_utils::init_address(emuenv.cfg.adhoc_addr, emuenv.net.netAddr, emuenv.net.broadcastAddr);

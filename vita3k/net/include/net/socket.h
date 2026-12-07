@@ -111,15 +111,30 @@ struct PosixSocket : public Socket {
 };
 
 struct P2PSocket : public PosixSocket {
+    // Through the ad-hoc tunnel (internet play) instead of the host network
+    bool tunneled = false;
+    uint16_t tunnel_vport = 0; // virtual port bound (host port the P2P address maps to)
+    uint16_t tunnel_local_port = 0; // loopback port of the host socket
+    bool tunnel_listening = false;
+    bool tunnel_has_peer = false;
+    uint32_t tunnel_peer_vip = 0; // network order
+    uint16_t tunnel_peer_vport = 0;
+
     explicit P2PSocket(int domain, int type, int protocol);
     explicit P2PSocket(abs_socket sock, int type)
         : PosixSocket(sock, type) {}
 
+    int close() override;
     int bind(const SceNetSockaddr *addr, unsigned int addrlen) override;
+    int listen(int backlog) override;
     int send_packet(const void *msg, unsigned int len, int flags, const SceNetSockaddr *to, unsigned int tolen) override;
     int recv_packet(void *buf, unsigned int len, int flags, SceNetSockaddr *from, unsigned int *fromlen) override;
     int connect(const SceNetSockaddr *addr, unsigned int addrlen) override;
     SocketPtr accept(SceNetSockaddr *addr, unsigned int *addrlen, int &err) override;
     int get_peer_address(SceNetSockaddr *addr, unsigned int *addrlen) override;
     int get_socket_address(SceNetSockaddr *addr, unsigned int *addrlen) override;
+
+private:
+    // Binds the host socket on the loopback and takes the virtual port (0 = any)
+    int tunnel_bind(uint16_t vport);
 };

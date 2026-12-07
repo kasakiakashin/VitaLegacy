@@ -15,6 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <net/adhoc_tunnel.h>
 #include <net/state.h>
 
 #ifdef _WIN32
@@ -37,6 +38,10 @@ void NetState::deinit() {
     if (inited)
         WSACleanup();
 #endif
+
+    // the room is left with the app
+    adhoc::tunnel_stop();
+    adhoc::relay_host_stop();
 
     inited = false;
     next_id = 0;

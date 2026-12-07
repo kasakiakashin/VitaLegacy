@@ -42,6 +42,7 @@ if(NOT ANDROID)
 	include(${CMAKE_SOURCE_DIR}/cmake/qt6.cmake)
 endif()
 
+add_subdirectory(adhoc_relay)
 add_subdirectory(app)
 add_subdirectory(audio)
 add_subdirectory(camera)
