@@ -4,6 +4,9 @@
 
 set(VITA3K_ORG_NAME "Vita3K")
 set(VITA3K_APP_NAME "Vita3K")
+# VitaLegacy: the name shown to the user. VITA3K_APP_NAME stays, as it names the data folders,
+# so VitaLegacy finds the firmware, games and saves of an existing Vita3K install.
+set(VITA3K_DISPLAY_NAME "VitaLegacy")
 set(VITA3K_APP_ID "org.vita3k.vita3k")
 set(VITA3K_APP_VER_HI 0)
 set(VITA3K_APP_VER_MID 2)
@@ -82,7 +85,8 @@ endif()
 if(GIT_HASH STREQUAL "")
 	set(VITA3K_GIT_REV "Development version")
 	set(GIT_COUNT 0)
-elseif((GIT_REPO STREQUAL "Vita3K") AND ((GIT_BRANCH STREQUAL "master") OR (GIT_BRANCH STREQUAL "HEAD")))
+# VitaLegacy: the builds of the fork's main branch are the ones its updater offers
+elseif((GIT_REPO STREQUAL "kasakiakashin") AND ((GIT_BRANCH STREQUAL "main") OR (GIT_BRANCH STREQUAL "HEAD")))
 	set(VITA3K_GIT_REV "${GIT_HASH}")
 	set(VITA3K_OFFICIAL_UPDATE_BUILD 1)
 else()

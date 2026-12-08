@@ -92,7 +92,7 @@ QString format_relative_age(const std::string &published_at) {
 }
 
 bool parse_build_number(const QString &body, std::uint32_t &build_number) {
-    static const QRegularExpression build_regex(QStringLiteral("Vita3K Build:\\s*(\\d+)"));
+    static const QRegularExpression build_regex(QStringLiteral("(?:Vita3K|VitaLegacy) Build:\\s*(\\d+)"));
     const auto match = build_regex.match(body);
     if (!match.hasMatch())
         return false;
@@ -111,7 +111,7 @@ QString normalized_notes(const QString &body) {
     notes.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));
     QStringList cleaned_lines;
     const QStringList lines = notes.split('\n');
-    static const QRegularExpression metadata_line(QStringLiteral("^\\s*(Corresponding commit:|Vita3K Build:)"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression metadata_line(QStringLiteral("^\\s*(Corresponding commit:|Vita3K Build:|VitaLegacy Build:)"), QRegularExpression::CaseInsensitiveOption);
 
     for (const QString &line : lines) {
         const QString trimmed = line.trimmed();
@@ -494,12 +494,12 @@ void UpdateManager::start_update_download(const updater::UpdateInfo &info) {
 
     const std::string asset_url = updater::release_asset_url();
     if (asset_url.empty()) {
-        QMessageBox::warning(m_parent_widget, tr_update("Update Vita3K"), tr_update("This platform cannot install Vita3K updates by itself."));
+        QMessageBox::warning(m_parent_widget, tr_update("Update VitaLegacy"), tr_update("This platform cannot install VitaLegacy updates by itself."));
         return;
     }
 
     auto *dialog = new QProgressDialog(tr_update("Downloading the latest build..."), tr_update("Cancel"), 0, 100, m_parent_widget);
-    dialog->setWindowTitle(tr_update("Update Vita3K"));
+    dialog->setWindowTitle(tr_update("Update VitaLegacy"));
     dialog->setWindowModality(Qt::WindowModal);
     dialog->setMinimumDuration(0);
     dialog->setAutoClose(false);
@@ -552,14 +552,14 @@ void UpdateManager::on_download_finished() {
         const QString error_string = reply->errorString();
         close_download_dialog();
         if (!canceled)
-            QMessageBox::warning(m_parent_widget, tr_update("Update Vita3K"), tr_update("The update could not be downloaded: %1").arg(error_string));
+            QMessageBox::warning(m_parent_widget, tr_update("Update VitaLegacy"), tr_update("The update could not be downloaded: %1").arg(error_string));
         return;
     }
 
     const QByteArray archive = reply->readAll();
     if (archive.isEmpty()) {
         close_download_dialog();
-        QMessageBox::warning(m_parent_widget, tr_update("Update Vita3K"), tr_update("The downloaded update is empty."));
+        QMessageBox::warning(m_parent_widget, tr_update("Update VitaLegacy"), tr_update("The downloaded update is empty."));
         return;
     }
 
@@ -568,7 +568,7 @@ void UpdateManager::on_download_finished() {
         close_download_dialog();
         // The continuous release may have been replaced since the last check, so its cached checksum can no longer be trusted
         set_pending_update(std::nullopt);
-        QMessageBox::warning(m_parent_widget, tr_update("Update Vita3K"), tr_update("The downloaded update does not match the release information. The release may have changed, please check for updates again."));
+        QMessageBox::warning(m_parent_widget, tr_update("Update VitaLegacy"), tr_update("The downloaded update does not match the release information. The release may have changed, please check for updates again."));
         return;
     }
 
@@ -596,7 +596,7 @@ void UpdateManager::finish_update(const bool installed, const QString &error_mes
     close_download_dialog();
 
     if (!installed) {
-        QMessageBox::warning(m_parent_widget, tr_update("Update Vita3K"),
+        QMessageBox::warning(m_parent_widget, tr_update("Update VitaLegacy"),
             error_message.isEmpty() ? tr_update("The update could not be installed.") : error_message);
         return;
     }
@@ -611,7 +611,7 @@ void UpdateManager::prompt_restart() {
     const auto dialog_result = gui::utils::show_message_box(
         m_parent_widget,
         QMessageBox::Information,
-        tr_update("Update Vita3K"),
+        tr_update("Update VitaLegacy"),
         tr_update("The update has been installed. Vita3K must restart to run the new build."),
         {
             { QStringLiteral("restart"), tr_update("Restart Now"), QMessageBox::AcceptRole, true },
@@ -628,5 +628,5 @@ void UpdateManager::prompt_restart() {
     if (QProcess::startDetached(program, m_restart_arguments))
         QCoreApplication::quit();
     else
-        QMessageBox::warning(m_parent_widget, tr_update("Update Vita3K"), tr_update("Vita3K could not restart itself, please close and start it again."));
+        QMessageBox::warning(m_parent_widget, tr_update("Update VitaLegacy"), tr_update("VitaLegacy could not restart itself, please close and start it again."));
 }

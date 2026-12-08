@@ -23,7 +23,7 @@ android {
 	}
 
 	defaultConfig {
-		applicationId = "org.vita3k.emulator"
+		applicationId = "io.github.kasakiakashin.vitalegacy"
 		minSdk = 28
 		targetSdk = 37
 		versionCode = 21

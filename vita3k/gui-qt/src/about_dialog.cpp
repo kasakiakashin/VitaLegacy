@@ -51,11 +51,11 @@ AboutDialog::AboutDialog(EmuEnvState &emuenv, QWidget *parent)
     m_ui->version_label->setText(tr("Version: %1").arg(version));
 
     m_ui->description_label->setText(tr(
-        "Vita3K is the world's first functional PS Vita\u2122/PS TV\u2122 emulator, "
-        "open-source and written in C++ for Windows, Linux, macOS, and Android.\n"
-        "Visit our website at <a href=\"https://vita3k.org/quickstart\">vita3k.org</a> for more info. "
-        "If you're interested in contributing, check out our <a href=\"https://github.com/Vita3K/Vita3K\">GitHub</a>. "
-        "If you want to support us, you can donate via <a href=\"https://ko-fi.com/vita3k\">Ko-fi</a>."));
+        "VitaLegacy is a fork of <a href=\"https://github.com/Vita3K/Vita3K\">Vita3K</a>, the world's first functional PS Vita\u2122/PS TV\u2122 emulator, "
+        "open-source and written in C++ for Windows, Linux, macOS, and Android. "
+        "It adds an emulated gyroscope, a 60 FPS unlock, ad-hoc over the internet and cloud saves on Google Drive.\n"
+        "Downloads and source code: <a href=\"https://github.com/kasakiakashin/VitaLegacy\">github.com/kasakiakashin/VitaLegacy</a>. "
+        "To support the Vita3K team, visit <a href=\"https://vita3k.org/quickstart\">vita3k.org</a> or donate via <a href=\"https://ko-fi.com/vita3k\">Ko-fi</a>."));
 
     m_ui->credit_label->setText(
         tr("Icon by %1").arg(QStringLiteral("<a href=\"https://gordonmackayillustration.blogspot.com\">Gordon Mackay</a>")));

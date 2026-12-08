@@ -6,11 +6,11 @@
 namespace updater {
 
 std::string release_api_url() {
-    return "https://api.github.com/repos/Vita3K/Vita3K/releases/tags/continuous";
+    return "https://api.github.com/repos/kasakiakashin/VitaLegacy/releases/tags/continuous";
 }
 
 std::string release_page_url() {
-    return "https://github.com/Vita3K/Vita3K/releases/tag/continuous";
+    return "https://github.com/kasakiakashin/VitaLegacy/releases/tag/continuous";
 }
 
 std::string display_version(const UpdateInfo &info) {

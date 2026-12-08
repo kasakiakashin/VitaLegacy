@@ -440,7 +440,7 @@ std::string release_asset_url() {
     if (asset.empty())
         return {};
 
-    return fmt::format("https://github.com/Vita3K/Vita3K/releases/download/continuous/{}", asset);
+    return fmt::format("https://github.com/kasakiakashin/VitaLegacy/releases/download/continuous/{}", asset);
 }
 
 bool can_self_update(const stdfs::path &binary_dir, const stdfs::path &static_assets_dir) {

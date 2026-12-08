@@ -444,4 +444,6 @@ jobs:
             **PC (Windows):** windows-latest.zip
             **Celular (Android):** android-latest.apk
             Linux: *.AppImage ou ubuntu-latest.zip · macOS: macos-*.dmg
+
+            VitaLegacy Build: ${{ env.BUILD_VARIABLE }}
           token: ${{ secrets.GITHUB_TOKEN }}
