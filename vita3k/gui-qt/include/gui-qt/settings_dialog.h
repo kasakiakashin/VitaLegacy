@@ -96,6 +96,8 @@ private:
     void populate_adhoc_list();
     void setup_internet_adhoc();
     void update_internet_adhoc_widgets();
+    void update_iroh_widgets();
+    void save_iroh_room(int role, const std::string &ticket);
     void setup_cloud_save();
     void update_cloud_save_widgets();
     void setup_connections();
@@ -142,6 +144,17 @@ private:
     class QCheckBox *m_relay_host = nullptr;
     class QSpinBox *m_relay_port = nullptr;
     class QWidget *m_relay_widgets = nullptr;
+    // Zero-config P2P room (iroh)
+    class QWidget *m_iroh_widgets = nullptr;
+    class QLineEdit *m_iroh_ticket = nullptr;
+    class QPushButton *m_iroh_create = nullptr;
+    class QPushButton *m_iroh_join = nullptr;
+    class QPushButton *m_iroh_copy = nullptr;
+    class QPushButton *m_iroh_leave = nullptr;
+    class QLabel *m_iroh_status = nullptr;
+    class QLabel *m_iroh_peers = nullptr;
+    class QTimer *m_iroh_timer = nullptr;
+    std::string m_iroh_copied_ticket;
     // Cloud saves (Google Drive)
     class QGroupBox *m_cloud_group = nullptr;
     class QCheckBox *m_cloud_enable = nullptr;

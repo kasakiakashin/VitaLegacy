@@ -489,3 +489,44 @@ if(NOT ANDROID)
 	# Create alias to prevent the need of multiple changes in case the target name changes
 	add_library(NFDe::NFDe ALIAS nfd)
 endif()
+
+# Zero-config P2P transport for internet ad-hoc (Rust crate, linked statically)
+if(USE_IROH_P2P)
+	find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{USERPROFILE}/.cargo/bin" "$ENV{HOME}/.cargo/bin")
+	if(NOT CARGO_EXECUTABLE)
+		message(WARNING "cargo not found: building without the iroh P2P ad-hoc transport (install Rust from https://rustup.rs)")
+		set(USE_IROH_P2P OFF CACHE BOOL "" FORCE)
+	else()
+		set(IROH_FFI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/iroh-vita3k-ffi")
+		set(IROH_FFI_TARGET_DIR "${CMAKE_BINARY_DIR}/iroh-vita3k-ffi")
+		if(MSVC)
+			set(IROH_FFI_LIB "${IROH_FFI_TARGET_DIR}/release/iroh_vita3k_ffi.lib")
+		else()
+			set(IROH_FFI_LIB "${IROH_FFI_TARGET_DIR}/release/libiroh_vita3k_ffi.a")
+		endif()
+		add_custom_command(
+			OUTPUT "${IROH_FFI_LIB}"
+			COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${IROH_FFI_TARGET_DIR}"
+				"${CARGO_EXECUTABLE}" build --release --lib --manifest-path "${IROH_FFI_DIR}/Cargo.toml"
+			DEPENDS "${IROH_FFI_DIR}/Cargo.toml" "${IROH_FFI_DIR}/Cargo.lock" "${IROH_FFI_DIR}/src/lib.rs"
+			WORKING_DIRECTORY "${IROH_FFI_DIR}"
+			COMMENT "Building the iroh P2P ad-hoc transport (Rust)"
+			USES_TERMINAL
+			VERBATIM)
+		add_custom_target(iroh_vita3k_ffi_build DEPENDS "${IROH_FFI_LIB}")
+		add_library(iroh_vita3k_ffi STATIC IMPORTED GLOBAL)
+		set_target_properties(iroh_vita3k_ffi PROPERTIES
+			IMPORTED_LOCATION "${IROH_FFI_LIB}"
+			INTERFACE_INCLUDE_DIRECTORIES "${IROH_FFI_DIR}/include")
+		add_dependencies(iroh_vita3k_ffi iroh_vita3k_ffi_build)
+		if(WIN32)
+			set_property(TARGET iroh_vita3k_ffi PROPERTY INTERFACE_LINK_LIBRARIES
+				ws2_32 userenv bcrypt ntdll crypt32 secur32 iphlpapi advapi32 dbghelp synchronization legacy_stdio_definitions)
+		elseif(APPLE)
+			set_property(TARGET iroh_vita3k_ffi PROPERTY INTERFACE_LINK_LIBRARIES
+				"-framework Security" "-framework CoreFoundation" "-framework SystemConfiguration" resolv)
+		else()
+			set_property(TARGET iroh_vita3k_ffi PROPERTY INTERFACE_LINK_LIBRARIES pthread dl m)
+		endif()
+	endif()
+endif()

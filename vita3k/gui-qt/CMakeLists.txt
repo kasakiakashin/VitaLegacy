@@ -115,6 +115,7 @@ target_link_libraries(gui-qt PUBLIC
     np
     kernel
     motion
+    net
     packages
     patch
     renderer

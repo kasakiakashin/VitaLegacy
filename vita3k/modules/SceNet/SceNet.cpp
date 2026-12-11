@@ -20,6 +20,7 @@
 #include <kernel/state.h>
 
 #include <io/state.h>
+#include <net/adhoc_iroh.h>
 #include <net/adhoc_tunnel.h>
 #include <net/state.h>
 
@@ -454,12 +455,20 @@ EXPORT(int, sceNetInetPton, int af, const char *src, void *dst) {
 
 // Internet ad-hoc: host the relay if asked, join the room, and use the virtual IP from then on
 static void start_adhoc_tunnel(EmuEnvState &emuenv) {
-    if (emuenv.cfg.adhoc_mode != 1)
+    if (emuenv.cfg.adhoc_mode != 1 && emuenv.cfg.adhoc_mode != 2)
         return;
     if (!adhoc::tunnel_active()) {
         std::string error;
         std::string server = emuenv.cfg.adhoc_relay_server;
-        if (emuenv.cfg.adhoc_relay_host) {
+        const std::string nickname = emuenv.io.user_name.empty() ? std::string("Player") : emuenv.io.user_name;
+        if (emuenv.cfg.adhoc_mode == 2) {
+            // Zero-config P2P room (iroh): the tunnel reaches the host's relay through iroh
+            if (!adhoc::iroh_tunnel_server(static_cast<adhoc::IrohRole>(emuenv.cfg.adhoc_iroh_role), emuenv.cfg.adhoc_iroh_ticket,
+                    static_cast<uint16_t>(emuenv.cfg.adhoc_relay_host_port), nickname, 20000, server, error)) {
+                LOG_ERROR("Ad-hoc P2P (iroh): {}", error);
+                return;
+            }
+        } else if (emuenv.cfg.adhoc_relay_host) {
             const auto port = static_cast<uint16_t>(emuenv.cfg.adhoc_relay_host_port);
             if (!adhoc::relay_host_start(port, error))
                 LOG_ERROR("Ad-hoc: could not host the relay: {}", error);
@@ -472,8 +481,8 @@ static void start_adhoc_tunnel(EmuEnvState &emuenv) {
         }
         adhoc::TunnelConfig config;
         config.server = server;
-        config.room = emuenv.cfg.adhoc_relay_room;
-        config.nickname = emuenv.io.user_name.empty() ? std::string("Player") : emuenv.io.user_name;
+        config.room = emuenv.cfg.adhoc_mode == 2 ? std::string("iroh") : emuenv.cfg.adhoc_relay_room;
+        config.nickname = nickname;
         if (!adhoc::tunnel_start(config, 5000, error)) {
             LOG_ERROR("Ad-hoc: could not join the relay: {}", error);
             return;

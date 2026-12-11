@@ -157,6 +157,11 @@ if(CMAKE_GENERATOR MATCHES "Visual Studio" AND (CMAKE_C_COMPILER_ID MATCHES "MSV
 	string(APPEND CMAKE_CXX_FLAGS " /MP")
 endif()
 
+option(USE_IROH_P2P "Build the zero-config P2P ad-hoc transport (iroh, needs Rust/cargo)" ON)
+if(ANDROID OR IOS)
+	set(USE_IROH_P2P OFF)
+endif()
+
 add_subdirectory(external)
 add_subdirectory(vita3k)
 add_subdirectory(tools/gen-modules)

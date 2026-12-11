@@ -38,8 +38,11 @@
 #include <util/log.h>
 #include <util/system.h>
 
+#include <net/adhoc_iroh.h>
+
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QColorDialog>
 #include <QComboBox>
@@ -957,6 +960,8 @@ void SettingsDialog::setup_internet_adhoc() {
         m_adhoc_mode_box = new QComboBox(m_ui->gb_adhoc);
         m_adhoc_mode_box->addItem(tr("Local network (LAN)"));
         m_adhoc_mode_box->addItem(tr("Internet (VitaLegacy relay)"));
+        if (adhoc::iroh_available())
+            m_adhoc_mode_box->addItem(tr("Internet P2P (iroh, zero-config)"));
         m_adhoc_mode_box->setToolTip(tr("Internet mode carries the ad-hoc traffic through a relay server, so players on different networks can play together.\n"
                                         "Everyone must use the same relay server and room name. All players need VitaLegacy."));
         layout->addWidget(mode_label);
@@ -988,13 +993,105 @@ void SettingsDialog::setup_internet_adhoc() {
         grid->addWidget(help, 3, 0, 1, 2);
         layout->addWidget(m_relay_widgets);
 
+        if (adhoc::iroh_available()) {
+            m_iroh_widgets = new QWidget(m_ui->gb_adhoc);
+            auto *box = new QVBoxLayout(m_iroh_widgets);
+            box->setContentsMargins(0, 4, 0, 0);
+
+            auto *host_row = new QHBoxLayout();
+            m_iroh_create = new QPushButton(tr("Criar Sala P2P (iroh)"), m_iroh_widgets);
+            m_iroh_create->setToolTip(tr("Hosts a room on this computer for 2 to 4 players and copies its ticket to the clipboard.\n"
+                                         "No port forwarding, VPN or server needed: iroh connects the players directly (UDP hole punching) "
+                                         "or through its public relays when a direct path is impossible."));
+            host_row->addWidget(m_iroh_create);
+            m_iroh_copy = new QPushButton(tr("Copiar Ticket"), m_iroh_widgets);
+            host_row->addWidget(m_iroh_copy);
+            m_iroh_leave = new QPushButton(tr("Sair da Sala"), m_iroh_widgets);
+            host_row->addWidget(m_iroh_leave);
+            host_row->addStretch(1);
+            box->addLayout(host_row);
+
+            auto *join_row = new QHBoxLayout();
+            m_iroh_ticket = new QLineEdit(m_iroh_widgets);
+            m_iroh_ticket->setPlaceholderText(tr("Ticket da sala (vazio = colar da área de transferência)"));
+            join_row->addWidget(m_iroh_ticket, 1);
+            m_iroh_join = new QPushButton(tr("Entrar na Sala (Colar Ticket)"), m_iroh_widgets);
+            join_row->addWidget(m_iroh_join);
+            box->addLayout(join_row);
+
+            m_iroh_status = new QLabel(m_iroh_widgets);
+            m_iroh_status->setWordWrap(true);
+            m_iroh_status->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            box->addWidget(m_iroh_status);
+            m_iroh_peers = new QLabel(m_iroh_widgets);
+            m_iroh_peers->setTextFormat(Qt::RichText);
+            box->addWidget(m_iroh_peers);
+            auto *help = new QLabel(tr("Create or join the room before starting the game, then use the game's ad-hoc menu as usual. "
+                                       "The room stays open while VitaLegacy runs; the settings remember it for the next time."),
+                m_iroh_widgets);
+            help->setWordWrap(true);
+            box->addWidget(help);
+            layout->addWidget(m_iroh_widgets);
+
+            connect(m_iroh_create, &QPushButton::clicked, this, [this] {
+                std::string error;
+                const std::string nick = emuenv.io.user_name.empty() ? std::string("Player") : emuenv.io.user_name;
+                m_iroh_copied_ticket.clear();
+                if (!adhoc::iroh_create_room(static_cast<uint16_t>(m_relay_port->value()), nick, error)) {
+                    QMessageBox::warning(this, tr("P2P room"), QString::fromStdString(error));
+                    return;
+                }
+                save_iroh_room(static_cast<int>(adhoc::IrohRole::Host), emuenv.cfg.adhoc_iroh_ticket);
+                update_iroh_widgets();
+            });
+            connect(m_iroh_join, &QPushButton::clicked, this, [this] {
+                QString text = m_iroh_ticket->text().trimmed();
+                if (text.isEmpty()) {
+                    text = QApplication::clipboard()->text().trimmed();
+                    m_iroh_ticket->setText(text);
+                }
+                const std::string ticket = text.toStdString();
+                if (!adhoc::iroh_ticket_valid(ticket)) {
+                    QMessageBox::warning(this, tr("P2P room"), tr("This is not a valid room ticket. Copy the ticket the host sent you and try again."));
+                    return;
+                }
+                std::string error;
+                const std::string nick = emuenv.io.user_name.empty() ? std::string("Player") : emuenv.io.user_name;
+                if (!adhoc::iroh_join_room(ticket, nick, error)) {
+                    QMessageBox::warning(this, tr("P2P room"), QString::fromStdString(error));
+                    return;
+                }
+                save_iroh_room(static_cast<int>(adhoc::IrohRole::Client), ticket);
+                update_iroh_widgets();
+            });
+            connect(m_iroh_copy, &QPushButton::clicked, this, [this] {
+                const auto st = adhoc::iroh_status();
+                if (!st.ticket.empty()) {
+                    QApplication::clipboard()->setText(QString::fromStdString(st.ticket));
+                    m_iroh_copied_ticket = st.ticket;
+                    LOG_INFO("Ad-hoc P2P (iroh): room ticket copied to the clipboard");
+                }
+            });
+            connect(m_iroh_leave, &QPushButton::clicked, this, [this] {
+                adhoc::iroh_leave_room();
+                m_iroh_copied_ticket.clear();
+                save_iroh_room(static_cast<int>(adhoc::IrohRole::None), emuenv.cfg.adhoc_iroh_ticket);
+                update_iroh_widgets();
+            });
+            m_iroh_timer = new QTimer(this);
+            m_iroh_timer->setInterval(500);
+            connect(m_iroh_timer, &QTimer::timeout, this, [this] { update_iroh_widgets(); });
+        }
+
         connect(m_adhoc_mode_box, &QComboBox::currentIndexChanged, this, [this] { update_internet_adhoc_widgets(); });
         connect(m_relay_host, &QCheckBox::toggled, this, [this] { update_internet_adhoc_widgets(); });
         connect(m_relay_server, &QLineEdit::textEdited, this, [this] { mark_dirty(); });
         connect(m_relay_room, &QLineEdit::textEdited, this, [this] { mark_dirty(); });
         connect(m_relay_port, &QSpinBox::valueChanged, this, [this] { mark_dirty(); });
     }
-    m_adhoc_mode_box->setCurrentIndex(std::clamp(emuenv.cfg.adhoc_mode, 0, 1));
+    m_adhoc_mode_box->setCurrentIndex(std::clamp(emuenv.cfg.adhoc_mode, 0, m_adhoc_mode_box->count() - 1));
+    if (m_iroh_ticket && emuenv.cfg.adhoc_iroh_role == static_cast<int>(adhoc::IrohRole::Client))
+        m_iroh_ticket->setText(QString::fromStdString(emuenv.cfg.adhoc_iroh_ticket));
     m_relay_server->setText(QString::fromStdString(emuenv.cfg.adhoc_relay_server));
     m_relay_room->setText(QString::fromStdString(emuenv.cfg.adhoc_relay_room));
     m_relay_host->setChecked(emuenv.cfg.adhoc_relay_host);
@@ -1004,9 +1101,89 @@ void SettingsDialog::setup_internet_adhoc() {
 
 void SettingsDialog::update_internet_adhoc_widgets() {
     const bool internet = m_adhoc_mode_box->currentIndex() == 1;
-    m_relay_widgets->setVisible(internet);
-    m_relay_port->setEnabled(m_relay_host->isChecked());
-    m_ui->adhoc_address_box->setEnabled(!internet);
+    const bool p2p = m_adhoc_mode_box->currentIndex() == 2;
+    m_relay_widgets->setVisible(internet || p2p);
+    // the P2P host runs the relay on the loopback: only its port matters
+    for (QWidget *w : m_relay_widgets->findChildren<QWidget *>())
+        w->setVisible(!p2p || w == m_relay_port);
+    m_relay_port->setEnabled(p2p || m_relay_host->isChecked());
+    m_relay_port->setToolTip(p2p ? tr("Local port of the room's relay server (only on this computer, nothing to forward).") : QString());
+    if (m_iroh_widgets) {
+        m_iroh_widgets->setVisible(p2p);
+        if (p2p) {
+            update_iroh_widgets();
+            m_iroh_timer->start();
+        } else {
+            m_iroh_timer->stop();
+        }
+    }
+    m_ui->adhoc_address_box->setEnabled(!internet && !p2p);
+}
+
+void SettingsDialog::save_iroh_room(int role, const std::string &ticket) {
+    emuenv.cfg.adhoc_mode = 2;
+    emuenv.cfg.adhoc_iroh_role = role;
+    emuenv.cfg.adhoc_iroh_ticket = ticket;
+    emuenv.cfg.adhoc_relay_host_port = m_relay_port->value();
+    config::serialize_config(emuenv.cfg, emuenv.cfg.config_path);
+}
+
+void SettingsDialog::update_iroh_widgets() {
+    if (!m_iroh_widgets)
+        return;
+    const auto st = adhoc::iroh_status();
+    using adhoc::IrohPath;
+    using adhoc::IrohRole;
+    using adhoc::IrohState;
+    const auto path_text = [this](IrohPath p) {
+        switch (p) {
+        case IrohPath::Direct: return tr("P2P Direto (UDP)");
+        case IrohPath::Relay: return tr("Via Relay");
+        default: return tr("negociando...");
+        }
+    };
+
+    QString status;
+    if (st.role == IrohRole::None || st.state == IrohState::Idle) {
+        status = tr("No room. Create one, or paste a ticket and join.");
+    } else if (st.state == IrohState::Error) {
+        status = tr("Error: %1").arg(QString::fromStdString(st.error));
+    } else if (st.state == IrohState::Starting) {
+        status = st.role == IrohRole::Host ? tr("Creating the room (connecting to the iroh network)...") : tr("Connecting to the room host...");
+    } else if (st.role == IrohRole::Host) {
+        if (!st.ticket.empty() && m_iroh_copied_ticket != st.ticket) {
+            QApplication::clipboard()->setText(QString::fromStdString(st.ticket));
+            m_iroh_copied_ticket = st.ticket;
+            LOG_INFO("Ad-hoc P2P (iroh): room created, ticket copied to the clipboard");
+        }
+        status = tr("Room created. Ticket copied to the clipboard: send it to the other players. Players: %1/4").arg(st.peers.size());
+    } else {
+        status = tr("Connected to the room: %1").arg(path_text(st.path));
+        if (st.rtt_ms >= 0)
+            status += tr(", RTT %1 ms").arg(st.rtt_ms);
+    }
+    m_iroh_status->setText(status);
+
+    QString peers;
+    for (const auto &p : st.peers) {
+        QString line = QStringLiteral("&bull; ") + QString::fromStdString(p.nickname).toHtmlEscaped();
+        if (p.is_host)
+            line += tr(" (host)");
+        if (p.is_self)
+            line += tr(" (you)");
+        if (!(p.is_host && st.role == IrohRole::Host)) {
+            line += QStringLiteral(" &mdash; ") + path_text(p.path);
+            if (p.rtt_ms >= 0)
+                line += QStringLiteral(", %1 ms").arg(p.rtt_ms);
+        }
+        peers += line + QStringLiteral("<br>");
+    }
+    m_iroh_peers->setText(peers);
+    m_iroh_peers->setVisible(!peers.isEmpty());
+
+    const bool in_room = st.role != IrohRole::None && st.state != IrohState::Idle;
+    m_iroh_leave->setEnabled(in_room);
+    m_iroh_copy->setEnabled(st.role == IrohRole::Host && !st.ticket.empty());
 }
 
 void SettingsDialog::setup_cloud_save() {

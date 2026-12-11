@@ -56,7 +56,30 @@ Em *Configurações*, no grupo *VBlank Frequency*, há a caixa **"Unlock frame r
 
 ## 3. Ad-hoc pela internet
 
-Jogos com multiplayer ad-hoc (local) passam a funcionar entre pessoas em redes diferentes. O tráfego passa por um servidor relay simples.
+Jogos com multiplayer ad-hoc (local) passam a funcionar entre pessoas em redes diferentes. Há dois jeitos:
+
+- **Internet P2P (iroh, zero-config)** — recomendado: sem abrir portas, sem VPN, sem servidor. Veja 3.1.
+- **Internet (VitaLegacy relay)** — servidor relay próprio, precisa de port forward ou VPN. Veja 3.2.
+
+### 3.1 Sala P2P (iroh)
+
+De 2 a 4 jogadores. A conexão usa [iroh](https://iroh.computer) (QUIC): tenta ligação direta por UDP (hole punching) e, se o NAT não deixar (CGNAT de operadora, por exemplo), passa pelos relays públicos gratuitos do iroh.
+
+**Quem cria a sala:**
+1. *Configurações → Rede*: ative a rede e o ad-hoc; **Ad-hoc mode:** `Internet P2P (iroh, zero-config)`.
+2. Clique **Criar Sala P2P (iroh)**. Em alguns segundos aparece "Room created" e o **ticket** (um texto que começa com `endpoint...`) já está na área de transferência.
+3. Mande o ticket para os outros (WhatsApp, Discord...). O botão **Copiar Ticket** copia de novo.
+
+**Quem entra:**
+1. Mesmo modo `Internet P2P (iroh, zero-config)`.
+2. Cole o ticket no campo (ou deixe vazio, com o ticket copiado) e clique **Entrar na Sala (Colar Ticket)**.
+3. O status mostra **P2P Direto (UDP)** ou **Via Relay**, o RTT e a lista de jogadores.
+
+Crie/entre na sala **antes** de abrir o jogo, depois use o menu ad-hoc do jogo normalmente. A sala fica aberta enquanto o VitaLegacy estiver aberto, e as configurações lembram o papel (host/cliente) e o último ticket: se você abrir um jogo sem ter clicado, a sala é recriada/reconectada sozinha. Atenção: cada vez que o host cria a sala o ticket muda.
+
+Por dentro: quem cria a sala roda o relay do VitaLegacy só no próprio PC (porta local, padrão 27312, não precisa abrir no roteador) e o iroh leva o tráfego dos outros até ele. O relay do host é o centro da sala (topologia estrela) e repete os broadcasts (PDP, Adhocctl, Matching) para todos. O código fica em `external/iroh-vita3k-ffi` (crate Rust, linkado estático no `Vita3K.exe`; nada de DLL extra).
+
+### 3.2 Relay próprio
 
 ### Quem hospeda (uma pessoa)
 1. *Configurações → Rede*: ative a rede e o ad-hoc.
@@ -108,7 +131,7 @@ Um save state feito pela metade corromperia saves e travaria jogos, por isso fic
 
 ## Como compilar
 
-Requisitos: Visual Studio 2022, CMake, Qt 6.11 (msvc2022_64).
+Requisitos: Visual Studio 2022, CMake, Qt 6.11 (msvc2022_64) e Rust (`rustup`, target `x86_64-pc-windows-msvc`) para a sala P2P. Sem o `cargo`, a build sai sem P2P (ou use `-DUSE_IROH_P2P=OFF`).
 
 ```
 set Qt6_ROOT=H:\Qt\6.11.3\msvc2022_64
