@@ -98,6 +98,10 @@ class InstallForegroundService : Service() {
                 operationId = operationId,
                 paths = intent.getStringArrayListExtra(InstallServiceController.EXTRA_PATHS).orEmpty()
             )
+            InstallOperationType.CONTENT_FOLDER -> installContentFolder(
+                operationId = operationId,
+                path = intent.getStringExtra(InstallServiceController.EXTRA_PATH).orEmpty()
+            )
             InstallOperationType.LICENSE_FILE -> installLicense(
                 path = intent.getStringExtra(InstallServiceController.EXTRA_PATH).orEmpty()
             )
@@ -178,8 +182,38 @@ class InstallForegroundService : Service() {
         } else {
             InstallResult(
                 status = InstallResultStatus.ERROR,
-                message = getString(R.string.install_failed_archive),
+                message = archiveFailureMessage(path),
                 deleteOptions = deleteOptions
+            )
+        }
+    }
+
+    private fun archiveFailureMessage(path: String): String =
+        if (InstallRepository.isVitaminDump(path)) {
+            getString(R.string.install_failed_vitamin)
+        } else {
+            getString(R.string.install_failed_archive)
+        }
+
+    private suspend fun installContentFolder(operationId: Long, path: String): InstallResult {
+        if (path.isBlank()) {
+            return InstallResult(
+                status = InstallResultStatus.ERROR,
+                message = getString(R.string.install_failed_folder)
+            )
+        }
+        val installed = InstallRepository.installContents(path) { pct, _ ->
+            onProgress(operationId, pct, getString(R.string.install_status_folder))
+        }
+        return if (installed > 0) {
+            InstallResult(
+                status = InstallResultStatus.SUCCESS,
+                message = getString(R.string.install_success_folder, installed)
+            )
+        } else {
+            InstallResult(
+                status = InstallResultStatus.ERROR,
+                message = getString(R.string.install_failed_folder)
             )
         }
     }
@@ -217,6 +251,13 @@ class InstallForegroundService : Service() {
         }
 
         val failureCount = total - successCount
+        if (successCount == 0 && total == 1) {
+            return InstallResult(
+                status = InstallResultStatus.ERROR,
+                message = archiveFailureMessage(paths.first()),
+                deleteOptions = deleteOptions
+            )
+        }
         return when {
             successCount == total -> InstallResult(
                 status = InstallResultStatus.SUCCESS,

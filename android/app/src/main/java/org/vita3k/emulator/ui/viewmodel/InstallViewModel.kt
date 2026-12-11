@@ -15,7 +15,7 @@ import org.vita3k.emulator.data.InstallRepository
 import java.io.File
 
 enum class InstallType {
-    FIRMWARE, PKG, ARCHIVE, LICENSE
+    FIRMWARE, PKG, ARCHIVE, FOLDER, LICENSE
 }
 
 enum class InstallResultStatus {
@@ -202,6 +202,11 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
     fun installArchiveFolder(paths: List<String>) {
         InstallServiceController.clearResult()
         InstallServiceController.startArchiveFolder(getApplication(), paths)
+    }
+
+    fun installContentFolder(path: String) {
+        InstallServiceController.clearResult()
+        InstallServiceController.startContentFolder(getApplication(), path)
     }
 
     fun installLicense(path: String) {

@@ -58,6 +58,8 @@ object NativeLib {
      * @param forceReinstall If true, silently reinstalls if already present (no prompt).
      */
     external fun installArchive(path: String, callback: InstallCallback, forceReinstall: Boolean): Boolean
+    /** Installs every game/app folder (with sce_sys/param.sfo) found under [path]; NoNpDrm dumps are decrypted. Returns how many were installed. */
+    external fun installContents(path: String, callback: InstallCallback): Int
     /** Copies a .rif or .bin license file. */
     external fun copyLicense(path: String): Boolean
     /** Creates and installs a license from a zRIF key. */

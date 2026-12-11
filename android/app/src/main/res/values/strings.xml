@@ -247,6 +247,8 @@
     <string name="install_pkg_desc">Install a .pkg app or DLC</string>
     <string name="install_archive_title">Archive (ZIP/VPK)</string>
     <string name="install_archive_desc">Install from .zip or .vpk file</string>
+    <string name="install_folder_title">Game folder</string>
+    <string name="install_folder_desc">Install an extracted game folder (NoNpDrm dump with sce_sys/package/work.bin, or decrypted)</string>
     <string name="install_license_title">License</string>
     <string name="install_license_desc">Install a .rif or .bin license file</string>
     <string name="install_progress_title">Installing</string>
@@ -287,6 +289,10 @@
     <string name="install_failed_package">Package installation failed.</string>
     <string name="install_success_archive">Archive installed successfully.</string>
     <string name="install_failed_archive">Archive installation failed.</string>
+    <string name="install_failed_vitamin">This is a Vitamin dump (it contains sce_module/steroid.suprx). Vita3K does not support Vitamin dumps. Use a NoNpDrm dump instead: the game folder (with sce_sys/package/work.bin) via \"Game folder\", or a PKG with its zRIF.</string>
+    <string name="install_status_folder">Copying and decrypting game files\u2026 this can take several minutes.</string>
+    <string name="install_success_folder">%1$d game(s) installed successfully.</string>
+    <string name="install_failed_folder">No game could be installed from this folder. Pick the folder that contains sce_sys/param.sfo (e.g. app/PCSA00152). Encrypted dumps need sce_sys/package/work.bin.</string>
     <string name="install_success_archive_batch">%1$d archive(s) installed successfully.</string>
     <string name="install_partial_archive_batch">Archive install complete. %1$d succeeded, %2$d failed.</string>
     <string name="install_failed_archive_batch">Archive installation failed for %1$d file(s).</string>

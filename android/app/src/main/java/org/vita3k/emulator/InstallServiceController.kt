@@ -14,6 +14,7 @@ enum class InstallOperationType {
     PKG,
     ARCHIVE,
     ARCHIVE_FOLDER,
+    CONTENT_FOLDER,
     LICENSE_FILE,
     LICENSE_ZRIF
 }
@@ -60,6 +61,11 @@ object InstallServiceController {
     fun startArchiveFolder(context: Context, paths: List<String>): Long =
         start(context, InstallOperationType.ARCHIVE_FOLDER, context.getString(org.vita3k.emulator.R.string.install_status_archive)) {
             putStringArrayListExtra(EXTRA_PATHS, ArrayList(paths))
+        }
+
+    fun startContentFolder(context: Context, path: String): Long =
+        start(context, InstallOperationType.CONTENT_FOLDER, context.getString(org.vita3k.emulator.R.string.install_status_folder)) {
+            putExtra(EXTRA_PATH, path)
         }
 
     fun startLicenseFile(context: Context, path: String): Long =

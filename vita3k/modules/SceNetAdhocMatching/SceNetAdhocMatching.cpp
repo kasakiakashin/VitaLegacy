@@ -694,9 +694,10 @@ EXPORT(int, sceNetAdhocMatchingStart, int id, int thread_priority, int thread_st
 
     const HostEntry entry = [&emuenv, ctx](ThreadState &thread) { return matching_thread(emuenv, thread, ctx); };
     const int priority = thread_priority > 0 ? thread_priority : SCE_KERNEL_DEFAULT_PRIORITY_USER;
-    const ThreadStateRef thread = emuenv.kernel.create_thread(emuenv.mem, "SceNetAdhocMatching", entry, priority,
+    const auto created = emuenv.kernel.create_thread(emuenv.mem, "SceNetAdhocMatching", entry, priority,
         thread_cpu_affinity_mask ? thread_cpu_affinity_mask : SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT,
         std::max(thread_stack_size, 0x4000), 0);
+    const ThreadStateRef thread = created ? *created : ThreadStateRef{};
     if (!thread) {
         const std::lock_guard<std::recursive_mutex> guard(g_state.mutex);
         stop_context(emuenv, *ctx);

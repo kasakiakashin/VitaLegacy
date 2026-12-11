@@ -493,21 +493,64 @@ endif()
 # Zero-config P2P transport for internet ad-hoc (Rust crate, linked statically)
 if(USE_IROH_P2P)
 	find_program(CARGO_EXECUTABLE cargo HINTS "$ENV{USERPROFILE}/.cargo/bin" "$ENV{HOME}/.cargo/bin")
-	if(NOT CARGO_EXECUTABLE)
+	if(WIN32 AND NOT MSVC)
+		# MinGW/MSYS2 builds (windows-arm64 CI) would need the *-windows-gnullvm Rust toolchain
+		# and a C sysroot for ring; only MSVC builds get the P2P transport for now.
+		message(WARNING "iroh P2P ad-hoc transport is only supported with MSVC on Windows: building without it")
+		set(USE_IROH_P2P OFF CACHE BOOL "" FORCE)
+	elseif(NOT CARGO_EXECUTABLE)
 		message(WARNING "cargo not found: building without the iroh P2P ad-hoc transport (install Rust from https://rustup.rs)")
 		set(USE_IROH_P2P OFF CACHE BOOL "" FORCE)
 	else()
 		set(IROH_FFI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/iroh-vita3k-ffi")
 		set(IROH_FFI_TARGET_DIR "${CMAKE_BINARY_DIR}/iroh-vita3k-ffi")
-		if(MSVC)
-			set(IROH_FFI_LIB "${IROH_FFI_TARGET_DIR}/release/iroh_vita3k_ffi.lib")
-		else()
-			set(IROH_FFI_LIB "${IROH_FFI_TARGET_DIR}/release/libiroh_vita3k_ffi.a")
+		# Build Rust for the architecture CMake targets, not the host's (macOS x64 is
+		# cross-compiled on arm64 runners, Windows arm64 may be cross-compiled on x64).
+		set(IROH_RUST_TARGET "")
+		if(APPLE)
+			list(LENGTH CMAKE_OSX_ARCHITECTURES IROH_OSX_ARCH_COUNT)
+			if(IROH_OSX_ARCH_COUNT EQUAL 1)
+				if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64")
+					set(IROH_RUST_TARGET "x86_64-apple-darwin")
+				elseif(CMAKE_OSX_ARCHITECTURES STREQUAL "arm64")
+					set(IROH_RUST_TARGET "aarch64-apple-darwin")
+				endif()
+			endif()
+		elseif(MSVC)
+			if(CMAKE_CXX_COMPILER_ARCHITECTURE_ID MATCHES "ARM64")
+				set(IROH_RUST_TARGET "aarch64-pc-windows-msvc")
+			else()
+				set(IROH_RUST_TARGET "x86_64-pc-windows-msvc")
+			endif()
 		endif()
+		set(IROH_CARGO_TARGET_ARGS "")
+		set(IROH_FFI_OUT_DIR "${IROH_FFI_TARGET_DIR}/release")
+		if(IROH_RUST_TARGET)
+			set(IROH_CARGO_TARGET_ARGS --target ${IROH_RUST_TARGET})
+			set(IROH_FFI_OUT_DIR "${IROH_FFI_TARGET_DIR}/${IROH_RUST_TARGET}/release")
+			find_program(RUSTUP_EXECUTABLE rustup HINTS "$ENV{USERPROFILE}/.cargo/bin" "$ENV{HOME}/.cargo/bin")
+			if(RUSTUP_EXECUTABLE)
+				execute_process(COMMAND "${RUSTUP_EXECUTABLE}" target add ${IROH_RUST_TARGET}
+					RESULT_VARIABLE IROH_RUSTUP_RESULT OUTPUT_QUIET ERROR_QUIET)
+			endif()
+		endif()
+		if(MSVC)
+			set(IROH_FFI_LIB "${IROH_FFI_OUT_DIR}/iroh_vita3k_ffi.lib")
+		else()
+			set(IROH_FFI_LIB "${IROH_FFI_OUT_DIR}/libiroh_vita3k_ffi.a")
+		endif()
+		# On Windows, a developer prompt (VCINSTALLDIR set) makes rustc take the first link.exe
+		# on PATH, which on CI is Git's coreutils link.exe. Unsetting it makes rustc locate the
+		# MSVC linker itself, for the host (build scripts) and the target separately.
+		set(IROH_CARGO_ENV "")
+		if(WIN32)
+			list(APPEND IROH_CARGO_ENV --unset=VCINSTALLDIR --unset=VSCMD_ARG_TGT_ARCH)
+		endif()
+		list(APPEND IROH_CARGO_ENV "CARGO_TARGET_DIR=${IROH_FFI_TARGET_DIR}")
 		add_custom_command(
 			OUTPUT "${IROH_FFI_LIB}"
-			COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${IROH_FFI_TARGET_DIR}"
-				"${CARGO_EXECUTABLE}" build --release --lib --manifest-path "${IROH_FFI_DIR}/Cargo.toml"
+			COMMAND "${CMAKE_COMMAND}" -E env ${IROH_CARGO_ENV}
+				"${CARGO_EXECUTABLE}" build --release --lib ${IROH_CARGO_TARGET_ARGS} --manifest-path "${IROH_FFI_DIR}/Cargo.toml"
 			DEPENDS "${IROH_FFI_DIR}/Cargo.toml" "${IROH_FFI_DIR}/Cargo.lock" "${IROH_FFI_DIR}/src/lib.rs"
 			WORKING_DIRECTORY "${IROH_FFI_DIR}"
 			COMMENT "Building the iroh P2P ad-hoc transport (Rust)"

@@ -3,6 +3,7 @@ package org.vita3k.emulator.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Key
@@ -66,6 +67,13 @@ fun InstallBottomSheet(
             leadingContent = { Icon(Icons.Default.FolderZip, contentDescription = null) },
             colors = itemColors,
             modifier = Modifier.clickable { onSelectType(InstallType.ARCHIVE) }
+        )
+        ListItem(
+            headlineContent = { Text(stringResource(R.string.install_folder_title)) },
+            supportingContent = { Text(stringResource(R.string.install_folder_desc)) },
+            leadingContent = { Icon(Icons.Default.Folder, contentDescription = null) },
+            colors = itemColors,
+            modifier = Modifier.clickable { onSelectType(InstallType.FOLDER) }
         )
         ListItem(
             headlineContent = { Text(stringResource(R.string.install_license_title)) },

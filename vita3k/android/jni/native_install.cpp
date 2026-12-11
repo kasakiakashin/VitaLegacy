@@ -103,6 +103,31 @@ Java_org_vita3k_emulator_NativeLib_installArchive(JNIEnv *env, jclass, jstring p
     return result.empty() ? JNI_FALSE : JNI_TRUE;
 }
 
+JNIEXPORT jint JNICALL
+Java_org_vita3k_emulator_NativeLib_installContents(JNIEnv *env, jclass, jstring path_str, jobject callback) {
+    auto *emuenv = get_emuenv();
+    if (!emuenv)
+        return 0;
+
+    const std::string path = jstring_to_string(env, path_str);
+    ScopedJniCallback progress_callback(env, callback, "onProgress", "(ILjava/lang/String;)V");
+    progress_callback.call_progress(0, "Copying and decrypting game files...");
+
+    uint32_t installed = 0;
+    try {
+        installed = install_contents(*emuenv, fs::path(path));
+    } catch (const std::exception &e) {
+        LOG_ERROR("Folder installation failed for {}: {}", path, e.what());
+        installed = 0;
+    }
+    if (installed)
+        app::scan_apps(*emuenv);
+    else
+        LOG_ERROR("No content could be installed from folder: {}", path);
+
+    return static_cast<jint>(installed);
+}
+
 JNIEXPORT jboolean JNICALL
 Java_org_vita3k_emulator_NativeLib_copyLicense(JNIEnv *env, jclass, jstring path_str) {
     auto *emuenv = get_emuenv();

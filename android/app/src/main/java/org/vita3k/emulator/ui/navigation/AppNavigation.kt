@@ -113,6 +113,9 @@ fun AppNavigation(
             InstallType.ARCHIVE -> hostActivity.requestInstallFilePath(ARCHIVE_EXTENSIONS) { path ->
                 path?.let { installViewModel.installArchive(it) }
             }
+            InstallType.FOLDER -> hostActivity.requestFolderPath { path ->
+                path?.let { installViewModel.installContentFolder(it) }
+            }
             InstallType.LICENSE -> hostActivity.requestInstallFilePath(LICENSE_EXTENSIONS) { path ->
                 path?.let { installViewModel.installLicense(it) }
             }
