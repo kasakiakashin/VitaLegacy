@@ -15,6 +15,7 @@
 #endif
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <optional>
@@ -450,6 +451,11 @@ void *open_custom_vulkan_driver(const std::string &driver_name) {
     const std::string file_redirect_dir = ensure_trailing_separator(driver_path / "file_redirect");
 
     fs::create_directory(file_redirect_dir);
+
+    // Turnip (Mesa) on Adreno 8xx (e.g. 830 in the Snapdragon 8 Elite) hangs or renders garbage
+    // with GMEM rendering, so force system-memory rendering unless the user already chose TU_DEBUG.
+    // Qualcomm's own drivers ignore this variable.
+    setenv("TU_DEBUG", "sysmem", 0);
 
     void *vulkan_handle = adrenotools_open_libvulkan(
         RTLD_NOW,
