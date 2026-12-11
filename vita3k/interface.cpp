@@ -770,8 +770,9 @@ ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchReq
             priority = *priority_ptr.get(emuenv.mem);
         }
 
+        // A size of 0 keeps the default
         auto stack_size_ptr = Ptr<int32_t>(process_param->main_thread_stacksize);
-        if (stack_size_ptr) {
+        if (stack_size_ptr && *stack_size_ptr.get(emuenv.mem)) {
             stack_size = *stack_size_ptr.get(emuenv.mem);
         }
 
@@ -783,12 +784,12 @@ ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchReq
     // A main thread without its own affinity runs on every user core and reports them all
     if (affinity == SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT)
         affinity = SCE_KERNEL_CPU_MASK_USER_ALL;
-    const ThreadStateRef main_thread = emuenv.kernel.create_thread(emuenv.mem, emuenv.io.title_id.c_str(), entry_point, priority, affinity, stack_size, 0);
+    const auto main_thread = emuenv.kernel.create_thread(emuenv.mem, emuenv.io.title_id.c_str(), entry_point, priority, affinity, stack_size, 0);
     if (!main_thread) {
         LOG_ERROR("Failed to init main thread.");
         return InitThreadFailed;
     }
-    emuenv.main_thread_id = main_thread->id;
+    emuenv.main_thread_id = (*main_thread)->id;
 
     // Before any guest code runs
     emuenv.io.stdio_fds = {
@@ -804,7 +805,7 @@ ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchReq
     start_sync_thread(emuenv);
 
     // Before any guest code runs
-    gxm::init_compat_mask(emuenv, main_thread->id);
+    gxm::init_compat_mask(emuenv, (*main_thread)->id);
 
     // Run `module_start` export (entry point) of loaded libraries. A start can unload its module, so
     // the modules are listed first. A preload module whose start fails ends the launch.
@@ -837,7 +838,7 @@ ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchReq
         param.size = static_cast<SceSize>(buf.size());
         param.attr = arr.address();
     }
-    if (main_thread->start(param.size, Ptr<void>(param.attr)) < 0) {
+    if ((*main_thread)->start(param.size, Ptr<void>(param.attr)) < 0) {
         LOG_ERROR("Failed to run main thread.");
         return RunThreadFailed;
     }

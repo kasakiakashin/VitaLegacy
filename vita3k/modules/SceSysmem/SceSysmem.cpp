@@ -105,8 +105,9 @@ EXPORT(SceUID, sceKernelAllocMemBlock, const char *pName, SceKernelMemBlockType 
 
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     MemBlockRef block;
-    if (const SceInt32 error = make_block(emuenv.kernel, emuenv.mem, *state, pName, *info, size, alignment, 0, block))
+    if (const SceInt32 error = alloc_block(emuenv.mem, *state, pName, *info, size, alignment, 0, 0, block))
         return RET_ERROR(error);
+    open_block(emuenv.kernel, *state, block);
     return block->uid;
 }
 
@@ -125,7 +126,9 @@ EXPORT(SceUID, sceKernelAllocMemBlockForVM, const char *pName, SceSize size) {
     lock.unlock();
 
     MemBlockRef block;
-    const SceInt32 error = make_block(emuenv.kernel, emuenv.mem, *state, pName, *find_type_info(SCE_KERNEL_MEMBLOCK_TYPE_USER_RX), size, 0, 0, block);
+    const SceInt32 error = alloc_block(emuenv.mem, *state, pName, *find_type_info(SCE_KERNEL_MEMBLOCK_TYPE_USER_RX), size, 0, 0, 0, block);
+    if (!error)
+        open_block(emuenv.kernel, *state, block);
     lock.lock();
     // Another thread may have freed the block before the lock
     if (error || !emuenv.kernel.objects.find<MemBlock>(block->uid)) {
@@ -165,16 +168,20 @@ EXPORT(SceUID, sceKernelFindMemBlockByAddr, Address addr, uint32_t size) {
     TRACY_FUNC(sceKernelFindMemBlockByAddr, addr, size);
     if (wraps(addr, size))
         return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
-    if (!is_valid_addr_len(emuenv.mem, addr, std::max(size, 1u)))
-        return RET_ERROR(SCE_KERNEL_ERROR_VA2PA_FAULT);
+    // The pages and the blocks are checked together, so a block freed meanwhile isn't half seen
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     const auto guard = std::lock_guard<std::mutex>(state->mutex);
+    if (!is_valid_addr_len(emuenv.mem, addr, std::max(size, 1u)))
+        return RET_ERROR(SCE_KERNEL_ERROR_VA2PA_FAULT);
     // Size 0 finds the block that holds addr, any other size only the block that is exactly the range
     const MemBlockRef block = size ? state->find_exact(addr, size) : state->find_containing(addr);
     if (!block)
         return RET_ERROR(SCE_KERNEL_ERROR_ERROR);
     if (!is_visible_type(block->type))
         return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
+    // A thread's stack and TLS have no UID the app holds
+    if (!block->uid)
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_UID);
     return block->uid;
 }
 
@@ -239,6 +246,9 @@ EXPORT(int, sceKernelGetMemBlockBase, SceUID uid, Ptr<Ptr<void>> basep) {
 static SceInt32 info_by_range(EmuEnvState &emuenv, Address addr, SceSize size, Ptr<SceKernelMemBlockInfo> out) {
     if (wraps(addr, size))
         return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+    // The pages and the blocks are checked together, so a guard page made meanwhile isn't seen mapped
+    const auto state = emuenv.kernel.obj_store.get<SysmemState>();
+    const auto guard = std::lock_guard<std::mutex>(state->mutex);
     if (!is_valid_addr_len(emuenv.mem, addr, std::max(size, 1u)))
         return SCE_KERNEL_ERROR_VA2PA_FAULT;
     SceKernelMemBlockInfo info;
@@ -246,8 +256,6 @@ static SceInt32 info_by_range(EmuEnvState &emuenv, Address addr, SceSize size, P
         return SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS;
     if (info.size != sizeof(info))
         return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
-    const auto state = emuenv.kernel.obj_store.get<SysmemState>();
-    const auto guard = std::lock_guard<std::mutex>(state->mutex);
     const MemBlockRef block = state->find_containing(addr);
     if (!block)
         return SCE_KERNEL_ERROR_ERROR;
@@ -331,8 +339,10 @@ void init_app_memory(EmuEnvState &emuenv) {
             LOG_WARN("Missing {} for {}, install the firmware font package", file, name);
             continue;
         }
-        if (const MemBlockRef block = make_shared_block(emuenv.kernel, emuenv.mem, *state, name, static_cast<SceSize>(data.size())))
+        if (const MemBlockRef block = alloc_shared_block(emuenv.mem, *state, name, static_cast<SceSize>(data.size()))) {
+            open_block(emuenv.kernel, *state, block);
             memcpy(Ptr<uint8_t>(block->vbase).get(emuenv.mem), data.data(), data.size());
+        }
     }
 }
 
@@ -344,7 +354,7 @@ EXPORT(SceUID, sceKernelOpenMemBlock, const char *pName, int flags) {
     const std::lock_guard<std::mutex> memblock_lock(state->mutex);
 
     const auto it = std::ranges::find_if(state->blocks, [=](const auto &block) {
-        return strncmp(block.second->name, pName, SCE_UID_NAMELEN) == 0;
+        return block.second->uid && strncmp(block.second->name, pName, SCE_UID_NAMELEN) == 0;
     });
 
     if (it != state->blocks.end())

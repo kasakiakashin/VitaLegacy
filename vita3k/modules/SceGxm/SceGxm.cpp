@@ -3030,14 +3030,14 @@ static int display_queue_init(EmuEnvState &emuenv, SceUID thread_id, uint32_t ma
     queue.ready_event = emuenv.kernel.objects.add(Ref<EventFlag>::make(0, "SceGxmDisplayQueueReady", 0), emuenv.kernel.get_next_uid());
     queue.complete_event = emuenv.kernel.objects.add(Ref<EventFlag>::make(0, "SceGxmDisplayQueueComplete", 0), emuenv.kernel.get_next_uid());
     const HostEntry entry = [&emuenv](ThreadState &queue_thread) { return display_queue_thread(emuenv, queue_thread); };
-    const ThreadStateRef thread = emuenv.kernel.create_thread(emuenv.mem, "SceGxmDisplayQueue", entry, SCE_KERNEL_HIGHEST_PRIORITY_USER, SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT, 0x1000, 0);
+    const auto thread = emuenv.kernel.create_thread(emuenv.mem, "SceGxmDisplayQueue", entry, SCE_KERNEL_HIGHEST_PRIORITY_USER, SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT, 0x1000, 0);
     if (!thread) {
         emuenv.kernel.objects.remove<EventFlag>(queue.complete_event, thread_id);
         emuenv.kernel.objects.remove<EventFlag>(queue.ready_event, thread_id);
-        return SCE_KERNEL_ERROR_ERROR;
+        return thread.error();
     }
-    queue.thread = thread->id;
-    if (const int err = thread->start(0, Ptr<void>()))
+    queue.thread = (*thread)->id;
+    if (const int err = (*thread)->start(0, Ptr<void>()))
         return err;
     // The thread is running once it signals
     wait_event_flag(emuenv.kernel, *emuenv.kernel.get_thread(thread_id), queue.complete_event, 1);
@@ -3149,11 +3149,12 @@ static bool is_map_range_in_block(EmuEnvState &emuenv, Address base, uint32_t si
     const Address first_page = align_down(base, KiB(4));
     const uint64_t end = align(static_cast<uint64_t>(base) + size, KiB(4));
     const uint64_t length = end - first_page;
+    // The pages and the blocks are checked together, so a block freed meanwhile isn't half seen
+    const auto state = emuenv.kernel.obj_store.get<SysmemState>();
+    const std::lock_guard<std::mutex> guard(state->mutex);
     // A span of 4 GiB doesn't fit the length
     if (end > (UINT64_C(1) << 32) || length > UINT32_MAX || !is_valid_addr_len(emuenv.mem, first_page, static_cast<uint32_t>(length)))
         return false;
-    const auto state = emuenv.kernel.obj_store.get<SysmemState>();
-    const std::lock_guard<std::mutex> guard(state->mutex);
     if (const MemBlockRef block = state->find_containing(base))
         return size <= block->size - (base - block->vbase);
     return true;

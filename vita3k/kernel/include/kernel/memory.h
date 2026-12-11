@@ -130,21 +130,28 @@ constexpr SceUInt32 SCE_KERNEL_MEMORY_TYPE_NORMAL = 0xD0;
 // A memory block that guest code refers to by UID
 class MemBlock final : public WithClass<MemBlock, DLink> {
 public:
-    MemBlock(const char *name, SceKernelMemBlockType type, PhyMemPart part, Address vbase, SceSize size)
+    MemBlock(const char *name, SceKernelMemBlockType type, PhyMemPart part, Address vbase, SceSize size, SceSize extra_low)
         : WithClass(name)
         , type(type)
         , part(part)
         , vbase(vbase)
-        , size(size) {}
+        , size(size)
+        , extra_low(extra_low) {}
 
+    // The range above the extra low bytes, which has pages
+    Address mapped_base() const { return vbase + extra_low; }
+    SceSize mapped_size() const { return size - extra_low; }
     // Returns what the info calls report.
     SceKernelMemBlockInfo info() const;
 
     const SceKernelMemBlockType type;
     // The part its pages are charged to
     const PhyMemPart part;
+    // The whole range, with the extra low bytes
     const Address vbase;
     const SceSize size;
+    // The bytes at the start that have no pages, like the guard page below a thread's stack
+    const SceSize extra_low;
 };
 
 using MemBlockRef = Ref<MemBlock>;
@@ -185,14 +192,24 @@ struct SysmemState {
     }
 };
 
-// Makes a block of the row's type at fixed_base, or else at the lowest address of its partition that fits
-SceInt32 make_block(KernelState &kernel, MemState &mem, SysmemState &state, const char *name, const MemBlockTypeInfo &info, SceSize size, SceSize alignment, Address fixed_base, MemBlockRef &block);
-// Makes a block like make_block that its part never refuses, for a range the caller commits later
-SceInt32 reserve_block(KernelState &kernel, MemState &mem, SysmemState &state, const char *name, const MemBlockTypeInfo &info, SceSize size, Address fixed_base, MemBlockRef &block);
-// Makes a USER_MAIN_R block of the shell in the shared partition, which takes nothing from the app
-MemBlockRef make_shared_block(KernelState &kernel, MemState &mem, SysmemState &state, const char *name, SceSize size);
-// Frees the block with this UID and its pages
-SceInt32 free_block(KernelState &kernel, MemState &mem, SysmemState &state, SceUID uid, SceUID thread_id);
+// Allocates a block of the row's type of size bytes at fixed_base, or else at the lowest address of
+// its partition that fits, the first extra_low of them with no pages. The app has no UID for it until
+// open_block.
+SceInt32 alloc_block(MemState &mem, SysmemState &state, const char *name, const MemBlockTypeInfo &info, SceSize size, SceSize alignment, Address fixed_base, SceSize extra_low, MemBlockRef &block);
+// Allocates a block like alloc_block that its part never refuses, for a range the caller commits later
+SceInt32 reserve_block(MemState &mem, SysmemState &state, const char *name, const MemBlockTypeInfo &info, SceSize size, Address fixed_base, MemBlockRef &block);
+// Allocates a USER_MAIN_R block of the shell in the shared partition, which takes nothing from the app
+MemBlockRef alloc_shared_block(MemState &mem, SysmemState &state, const char *name, SceSize size);
+// Gives the app a UID for a block
+void open_block(KernelState &kernel, SysmemState &state, const MemBlockRef &block);
+// Frees a block the app has no UID for and its pages. Does nothing for a block freed already.
+void free_block(MemState &mem, SysmemState &state, const MemBlockRef &block);
+// Frees the block the app has this UID for and its pages
+SceInt32 free_block_by_uid(KernelState &kernel, MemState &mem, SysmemState &state, SceUID uid, SceUID thread_id);
+// Takes size bytes from a part for kernel memory that has no block here, or gives NO_FREE_PHYSICAL_PAGE
+SceInt32 charge_part(SysmemState &state, PhyMemPart part, SceSize size);
+// Gives back what charge_part took
+void uncharge_part(SysmemState &state, PhyMemPart part, SceSize size);
 // Returns the free bytes of a part the free sizes report, with the state's mutex held
 SceSize free_size(const SysmemState &state, PhyMemPart part);
 // Finds the block with this UID. Returns 0, INVALID_UID, or INVALID_UID_CLASS for another class or a thread.

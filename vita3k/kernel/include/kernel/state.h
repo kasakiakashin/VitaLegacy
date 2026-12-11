@@ -24,7 +24,6 @@
 #include <kernel/sync_primitives.h>
 #include <kernel/types.h>
 #include <mem/allocator.h>
-#include <mem/block.h>
 #include <mem/ptr.h>
 #include <mem/util.h>
 #include <rtc/rtc.h>
@@ -37,6 +36,7 @@
 #include <array>
 #include <atomic>
 #include <condition_variable>
+#include <expected>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -219,7 +219,7 @@ struct KernelState {
     CallImportFunc call_import;
 
     // Thumb NOP and WFI that guest functions called by the kernel return to
-    Block halt_instruction;
+    Address halt_instruction = 0;
 
     ObjectStore obj_store;
 
@@ -259,9 +259,9 @@ struct KernelState {
     bool init(MemState &mem, const CallImportFunc &call_import, bool cpu_opt);
     void deinit(MemState &mem);
     void load_process_param(MemState &mem, Ptr<uint32_t> ptr);
-    // Creates a dormant thread with these creation arguments, attr without
-    // SCE_KERNEL_THREAD_ATTR_USER, or returns null
-    ThreadStateRef create_thread(MemState &mem, const char *name, ThreadEntry entry, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr);
+    // Creates a dormant thread and its memory with these creation arguments, attr without
+    // SCE_KERNEL_THREAD_ATTR_USER, or gives the error that stopped it
+    std::expected<ThreadStateRef, SceInt32> create_thread(MemState &mem, const char *name, ThreadEntry entry, int init_priority, SceInt32 affinity_mask, int stack_size, SceUInt32 attr);
 
     ThreadStateRef get_thread(SceUID thread_id);
 
