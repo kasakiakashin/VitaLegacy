@@ -403,7 +403,14 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             .applicationVersion = VK_MAKE_API_VERSION(0, 0, 0, 1), // App Version
             .pEngineName = org_name, // Engine Name, using org instead.
             .engineVersion = VK_MAKE_API_VERSION(0, 0, 0, 1), // Engine Version
+#ifdef __ANDROID__
+            // Newer Android loaders call core 1.1 entry points (vkGetPhysicalDeviceImageFormatProperties2)
+            // while answering surface queries. Mesa drivers such as Turnip only expose those to
+            // 1.1 instances, so a 1.0 instance makes the loader jump to a null pointer.
+            .apiVersion = VK_API_VERSION_1_1
+#else
             .apiVersion = VK_API_VERSION_1_0
+#endif
         };
 
         std::vector<const char *> instance_extensions;
