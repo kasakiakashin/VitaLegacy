@@ -233,6 +233,15 @@ private:
     vk::ImageView retrieve_alternate_view(ColorSurfaceCacheInfo &info, vk::Format format, vk::ComponentMapping mapping, uint32_t levels, bool sampled_only);
 
 public:
+    // VitaLegacy diagnostics: the depth surface whose memory holds this address, if any
+    const DepthStencilSurfaceCacheInfo *find_depth_surface_containing(Address address) const {
+        auto it = depth_address_lookup.upper_bound(address);
+        if (it == depth_address_lookup.begin())
+            return nullptr;
+        --it;
+        return address < it->first + it->second->total_bytes ? it->second : nullptr;
+    }
+
     // a draw of the current scene may write anywhere in this area of its color surface
     void note_draw_scissor(const vk::Rect2D &scissor) {
         written_x0 = std::min(written_x0, scissor.offset.x);

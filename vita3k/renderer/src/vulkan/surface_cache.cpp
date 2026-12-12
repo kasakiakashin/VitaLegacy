@@ -36,6 +36,7 @@ extern "C" {
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <set>
 }
 
 static bool format_support_surface_sync(SceGxmColorBaseFormat format) {
@@ -1244,8 +1245,22 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_depth_stencil_as_tex
         return std::nullopt;
 
     DepthStencilSurfaceCacheInfo &cached_info = *found_info;
-    if (tiling != cached_info.tiling || stride_samples != cached_info.stride_samples)
+    if (tiling != cached_info.tiling || stride_samples != cached_info.stride_samples) {
+        // VitaLegacy diagnostics
+        static std::set<uint32_t> reported;
+        if (reported.insert(address).second)
+            LOG_WARN("Depth texture at {} format {} skipped: tiling {} vs {}, stride {} vs {}", log_hex(address), log_hex(static_cast<uint32_t>(base_format)),
+                static_cast<int>(tiling), static_cast<int>(cached_info.tiling), stride_samples, cached_info.stride_samples);
         return std::nullopt;
+    }
+    {
+        // VitaLegacy diagnostics
+        static std::set<uint32_t> reported;
+        if (reported.insert(address).second)
+            LOG_WARN("Depth texture at {} format {} {}x{} served from the depth surface at {} ({}x{}), view format {}", log_hex(address),
+                log_hex(static_cast<uint32_t>(base_format)), memory_width, memory_height, log_hex(surface_address), cached_info.memory_width,
+                cached_info.memory_height, vk::to_string(state.deep_stencil_use));
+    }
 
     // we sample from it, set the surface as most recently used
     ds_surface_queue.set_as_mru(found_info);

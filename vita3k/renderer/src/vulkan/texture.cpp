@@ -25,7 +25,10 @@
 #include <gxm/types.h>
 #include <renderer/functions.h>
 #include <util/align.h>
+#include <util/log.h>
 #include <vkutil/vkutil.h>
+
+#include <set>
 
 namespace renderer::vulkan {
 
@@ -133,6 +136,19 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
             context.curr_frag_ublock.base_block.surface_mask |= bit;
         else
             context.curr_frag_ublock.base_block.surface_mask &= ~bit;
+    }
+
+    // VitaLegacy diagnostics: say once when a texture over a depth buffer isn't read from it
+    if (!lookup_result.has_value()) {
+        const uint32_t tex_address = texture.data_addr << 2;
+        if (const auto *ds = context.state.surface_cache.find_depth_surface_containing(tex_address)) {
+            static std::set<uint64_t> reported;
+            if (reported.insert((static_cast<uint64_t>(tex_address) << 32) | static_cast<uint32_t>(gxm::get_format(texture))).second)
+                LOG_WARN("Texture at {} format {} type {} {}x{} lies in the depth surface at {} (format {}, {}x{}, stride {}) but is read from memory",
+                    log_hex(tex_address), log_hex(static_cast<uint32_t>(gxm::get_format(texture))), log_hex(static_cast<uint32_t>(texture.texture_type())),
+                    gxm::get_width(texture), gxm::get_height(texture), log_hex(ds->surface.depth_data.address()),
+                    log_hex(static_cast<uint32_t>(ds->surface.get_format())), ds->memory_width, ds->memory_height, ds->stride_samples);
+        }
     }
 
     if (lookup_result.has_value()) {
