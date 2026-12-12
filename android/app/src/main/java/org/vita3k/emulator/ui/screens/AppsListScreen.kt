@@ -483,7 +483,7 @@ private data class ParsedAppVersion(
 )
 
 private const val ABOUT_DESCRIPTION_HTML =
-    """Vita3K is the world's first functional PS Vita and PS TV emulator, open source and written in C++ for Windows, Linux, macOS, and Android. Visit <a href="https://vita3k.org/quickstart">vita3k.org</a> for more info, browse the project on <a href="https://github.com/Vita3K/Vita3K">GitHub</a> if you want to contribute, or support us on <a href="https://ko-fi.com/vita3k">Ko-fi</a>."""
+    """VitaLegacy is an open-source PS Vita emulator for Android, built on <a href="https://github.com/Vita3K/Vita3K">Vita3K</a>, the world's first functional PS Vita and PS TV emulator. Get VitaLegacy updates on <a href="https://github.com/kasakiakashin/VitaLegacy">GitHub</a>. Visit <a href="https://vita3k.org/quickstart">vita3k.org</a> for more info, browse the project on <a href="https://github.com/Vita3K/Vita3K">GitHub</a> if you want to contribute, or support us on <a href="https://ko-fi.com/vita3k">Ko-fi</a>."""
 
 private const val ABOUT_CREDIT_HTML =
     """Icon by <a href="https://gordonmackayillustration.blogspot.com">Gordon Mackay</a>."""
@@ -1042,7 +1042,7 @@ private fun UpdateCheckDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val defaultDownloadUrl = "https://github.com/Vita3K/Vita3K/releases/tag/continuous"
+    val defaultDownloadUrl = "https://github.com/kasakiakashin/VitaLegacy/releases/tag/continuous"
     val latestVersion = result.info.version.ifBlank {
         if (result.info.buildNumber > 0L) "Build ${result.info.buildNumber}" else stringResource(R.string.updates_latest_build)
     }

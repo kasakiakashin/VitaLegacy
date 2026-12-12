@@ -160,7 +160,7 @@
     <!-- About sheet -->
     <string name="about_build">Build: %1$s</string>
     <string name="about_revision">Revision: %1$s</string>
-    <string name="about_legal_notice">Vita3K does not condone piracy. You must dump your own games.</string>
+    <string name="about_legal_notice">VitaLegacy does not condone piracy. You must dump your own games.</string>
 
     <!-- Updates -->
     <string name="updates_check_title">Check for Updates</string>
@@ -177,8 +177,8 @@
 
     <!-- Initial setup -->
     <string name="initial_setup_welcome_title">Welcome to VitaLegacy</string>
-    <string name="initial_setup_welcome_body">Vita3K is an open-source PlayStation Vita emulator written in C++ for Windows, Linux, macOS, and Android. The emulator is still under active development, so feedback and testing are greatly appreciated.</string>
-    <string name="initial_setup_piracy_notice">Vita3K does not condone piracy. You must dump your own games.</string>
+    <string name="initial_setup_welcome_body">VitaLegacy is an open-source PlayStation Vita emulator for Android, based on Vita3K. The emulator is still under active development, so feedback and testing are greatly appreciated.</string>
+    <string name="initial_setup_piracy_notice">VitaLegacy does not condone piracy. You must dump your own games.</string>
     <string name="initial_setup_firmware_title">Install Firmware</string>
     <string name="initial_setup_firmware_body">To get started, install the PS Vita firmware files below.</string>
     <string name="initial_setup_preinstall_title">Pre-Install Package</string>
@@ -234,7 +234,7 @@
     <string name="settings_restart_app">Restart App</string>
     <string name="settings_restart_later">Restart Later</string>
     <string name="settings_restart_in_progress_title">Restarting App</string>
-    <string name="settings_restart_in_progress_message">Please wait while Vita3K restarts the game.</string>
+    <string name="settings_restart_in_progress_message">Please wait while VitaLegacy restarts the game.</string>
     <string name="settings_restart_game">Restart Game</string>
     <string name="settings_continue_playing">Continue Playing</string>
     <string name="emulation_ime_placeholder">Start typing…</string>
@@ -256,7 +256,7 @@
     <string name="install_result_partial_title">Install Complete</string>
     <string name="install_result_failed_title">Install Failed</string>
     <string name="install_notification_channel_name">Install progress</string>
-    <string name="install_notification_channel_desc">Keeps content installs running while Vita3K is backgrounded.</string>
+    <string name="install_notification_channel_desc">Keeps content installs running while VitaLegacy is backgrounded.</string>
     <string name="install_archive_source_title">Install Archive</string>
     <string name="install_archive_source_message">Choose a single archive file or a folder containing multiple .zip and .vpk archives.</string>
     <string name="install_archive_source_file">Select archive file</string>
@@ -289,7 +289,7 @@
     <string name="install_failed_package">Package installation failed.</string>
     <string name="install_success_archive">Archive installed successfully.</string>
     <string name="install_failed_archive">Archive installation failed.</string>
-    <string name="install_failed_vitamin">This is a Vitamin dump (it contains sce_module/steroid.suprx). Vita3K does not support Vitamin dumps. Use a NoNpDrm dump instead: the game folder (with sce_sys/package/work.bin) via \"Game folder\", or a PKG with its zRIF.</string>
+    <string name="install_failed_vitamin">This is a Vitamin dump (it contains sce_module/steroid.suprx). VitaLegacy does not support Vitamin dumps. Use a NoNpDrm dump instead: the game folder (with sce_sys/package/work.bin) via \"Game folder\", or a PKG with its zRIF.</string>
     <string name="install_status_folder">Copying and decrypting game files\u2026 this can take several minutes.</string>
     <string name="install_success_folder">%1$d game(s) installed successfully.</string>
     <string name="install_failed_folder">No game could be installed from this folder. Pick the folder that contains sce_sys/param.sfo (e.g. app/PCSA00152). Encrypted dumps need sce_sys/package/work.bin.</string>
@@ -425,17 +425,17 @@
     <string name="settings_gpu_custom_driver_missing">%1$s (missing)</string>
     <string name="settings_gpu_custom_driver_missing_desc">The selected custom driver is no longer installed. Choose Default, reinstall it, or select another installed driver before launching an app.</string>
     <string name="settings_gpu_custom_driver_active_desc">The selected custom driver is loaded and active.</string>
-    <string name="settings_gpu_custom_driver_fallback_desc">The selected custom driver could not be loaded, so Vita3K is using the default system driver instead.</string>
+    <string name="settings_gpu_custom_driver_fallback_desc">The selected custom driver could not be loaded, so VitaLegacy is using the default system driver instead.</string>
     <string name="settings_gpu_download_custom_driver">Download Drivers</string>
     <string name="settings_gpu_install_custom_driver">Install Driver</string>
     <string name="settings_gpu_remove_custom_driver">Remove Selected Driver</string>
     <string name="settings_gpu_memory_mapping_unsupported">No memory mapping support for current device.</string>
     <string name="settings_gpu_custom_driver_resolve_failed">Failed to resolve custom driver archive path.</string>
     <string name="settings_gpu_custom_driver_install_success">Installed and loaded custom driver %1$s.</string>
-    <string name="settings_gpu_custom_driver_install_fallback">Installed custom driver %1$s, but it could not be loaded. Vita3K fell back to the default system driver.</string>
+    <string name="settings_gpu_custom_driver_install_fallback">Installed custom driver %1$s, but it could not be loaded. VitaLegacy fell back to the default system driver.</string>
     <string name="settings_gpu_custom_driver_install_failed">Failed to install the selected custom driver archive.</string>
     <string name="settings_gpu_custom_driver_selected_success">Loaded custom driver %1$s successfully.</string>
-    <string name="settings_gpu_custom_driver_selected_fallback">Failed to load custom driver %1$s. Vita3K fell back to the default system driver.</string>
+    <string name="settings_gpu_custom_driver_selected_fallback">Failed to load custom driver %1$s. VitaLegacy fell back to the default system driver.</string>
     <string name="settings_gpu_custom_driver_remove_success">Removed custom driver %1$s.</string>
     <string name="settings_gpu_custom_driver_remove_failed">Failed to remove custom driver %1$s.</string>
     <string name="settings_confirm_remove_custom_driver_title">Remove Custom Driver?</string>
@@ -621,7 +621,7 @@
     <string name="settings_emulator_storage_folder">Emulated System Storage Folder</string>
     <string name="settings_emulator_storage_folder_desc">Change the location of the emulated system storage folder.\nIf you move to a different folder, move your existing data there manually.</string>
     <string name="settings_emulator_share_log">Share vita3k.log</string>
-    <string name="settings_emulator_share_log_desc">Open Android’s share sheet for the current Vita3K log file so it can be sent to Discord or another app.</string>
+    <string name="settings_emulator_share_log_desc">Open Android’s share sheet for the current VitaLegacy log file so it can be sent to Discord or another app.</string>
     <string name="settings_emulator_storage_folder_resolve_failed">Failed to resolve the selected storage folder.</string>
     <string name="settings_emulator_storage_folder_change_failed">Failed to switch the emulator storage folder.</string>
     <string name="settings_emulator_storage_folder_change_success">Switched emulator storage folder to %1$s.</string>
@@ -634,7 +634,7 @@
     <string name="settings_emulator_show_compile_shaders">Show Shader Compilation Hint</string>
     <string name="settings_emulator_show_compile_shaders_desc">Show a hint when shaders are being compiled during gameplay.</string>
     <string name="settings_emulator_check_updates">Update Check Mode</string>
-    <string name="settings_emulator_check_updates_desc">Choose whether Vita3K checks for updates at startup.\n&quot;Check&quot; notifies you when a newer build is available, and &quot;Don\'t Check&quot; disables startup checks.</string>
+    <string name="settings_emulator_check_updates_desc">Choose whether VitaLegacy checks for updates at startup.\n&quot;Check&quot; notifies you when a newer build is available, and &quot;Don\'t Check&quot; disables startup checks.</string>
     <string name="settings_emulator_check_updates_check">Check</string>
     <string name="settings_emulator_check_updates_dont_check">Don\'t Check</string>
     <string name="settings_emulator_archive_log">Archive Log</string>

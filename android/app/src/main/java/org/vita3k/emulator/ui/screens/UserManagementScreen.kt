@@ -383,7 +383,7 @@ private fun CreateUserDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit
 ) {
-    var userName by rememberSaveable { mutableStateOf("Vita3K") }
+    var userName by rememberSaveable { mutableStateOf("VitaLegacy") }
 
     AlertDialog(
         onDismissRequest = onDismiss,

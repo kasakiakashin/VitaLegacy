@@ -87,7 +87,7 @@ internal object AppRepository {
         val response = httpGetString(UPDATE_RELEASE_URL)
             ?: return@withContext UpdateCheckResult(
                 status = UpdateCheckStatus.Failed,
-                message = "Could not retrieve the latest Vita3K release information. Please try again later.",
+                message = "Could not retrieve the latest VitaLegacy release information. Please try again later.",
                 currentDisplayVersion = currentDisplayVersion
             )
 
@@ -105,7 +105,7 @@ internal object AppRepository {
         val latestBuildNumber = updateBuildRegex.find(body)?.groupValues?.getOrNull(1)?.toLongOrNull()
             ?: return@withContext UpdateCheckResult(
                 status = UpdateCheckStatus.Failed,
-                message = "The latest release does not advertise a usable Vita3K build number.",
+                message = "The latest release does not advertise a usable VitaLegacy build number.",
                 currentDisplayVersion = currentDisplayVersion
             )
 
@@ -195,7 +195,7 @@ internal object AppRepository {
             instanceFollowRedirects = true
             connectTimeout = 10000
             readTimeout = 15000
-            setRequestProperty("User-Agent", "Vita3K-Android")
+            setRequestProperty("User-Agent", "VitaLegacy-Android")
             setRequestProperty("Accept", "application/vnd.github+json")
         }
 
