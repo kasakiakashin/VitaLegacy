@@ -38,9 +38,12 @@
 #include <util/log.h>
 #include <util/tracy.h>
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdlib>
+#include <string_view>
 #include <type_traits>
 
 enum class TimerFlags : uint32_t {
@@ -610,10 +613,24 @@ EXPORT(int, sceIoMkdirAsync) {
     return UNIMPLEMENTED();
 }
 
+// Games that crash when files load faster than on real hardware, and the delay they need when
+// the user has not set one. Silent Hill: Book of Memories aborts on a sceGxmDraw outside a scene
+// a few seconds into boot without it (Vita3K/compatibility#127).
+static int default_file_loading_delay(const std::string &title_id) {
+    static constexpr std::array<std::string_view, 6> silent_hill = {
+        "PCSE00011", "PCSB00115", "PCSG00049", // Book of Memories: US, EU, JP
+        "PCSE00121", "PCSB00193", "PCSG90036", // demos
+    };
+    return std::find(silent_hill.begin(), silent_hill.end(), title_id) != silent_hill.end() ? 30 : 0;
+}
+
 EXPORT(SceUID, sceIoOpen, Ptr<const char> file, const int flags, const SceMode mode) {
     TRACY_FUNC(sceIoOpen, file, flags, mode);
-    if (emuenv.cfg.current_config.file_loading_delay > 0)
-        std::this_thread::sleep_for(std::chrono::milliseconds(emuenv.cfg.current_config.file_loading_delay));
+    int delay = emuenv.cfg.current_config.file_loading_delay;
+    if (delay == 0)
+        delay = default_file_loading_delay(emuenv.io.title_id);
+    if (delay > 0)
+        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
     return CALL_EXPORT(_sceIoOpen, file, flags, mode);
 }
 
