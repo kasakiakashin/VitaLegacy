@@ -63,7 +63,8 @@ android {
 			minifyEnabled = false
 			shrinkResources = false
 			applicationIdSuffix = '.debug'
-			signingConfig = signingConfigs.debug
+			// CI builds must share one key so new APKs install over old ones.
+			signingConfig = hasCiSigning ? signingConfigs.ci : signingConfigs.debug
 		}
 
 		release {
