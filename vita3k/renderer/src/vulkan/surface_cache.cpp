@@ -683,6 +683,30 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
 
     overlap = (overlap && (ite->first + ite->second->total_bytes) > address);
 
+    if (texture.texture_type() == SCE_GXM_TEXTURE_LINEAR_STRIDED && !color_address_lookup.empty()) {
+        // Games like LittleBigPlanet render to overlapping surfaces with different strides in the same memory.
+        // The closest surface below the address may then be an older one that doesn't hold this texture:
+        // look at the surfaces just before it for the newest one with the same stride that contains the texture.
+        const uint32_t wanted_stride = gxm::get_stride_in_bytes(texture);
+        const uint32_t wanted_end = address + wanted_stride * (original_height - 1) + original_width * gxm::bits_per_pixel(base_format) / 8;
+        if (!overlap || ite->second->stride_bytes != wanted_stride) {
+            auto best = color_address_lookup.end();
+            auto it = ite;
+            for (int i = 0; i < 8; i++) {
+                if (it->first <= address && it->first + it->second->total_bytes >= wanted_end && it->second->stride_bytes == wanted_stride
+                    && it->second->tiling == SurfaceTiling::Linear && (best == color_address_lookup.end() || it->second->written_scene > best->second->written_scene))
+                    best = it;
+                if (it == color_address_lookup.begin())
+                    break;
+                --it;
+            }
+            if (best != color_address_lookup.end()) {
+                ite = best;
+                overlap = true;
+            }
+        }
+    }
+
     if (!overlap)
         return std::nullopt;
 
