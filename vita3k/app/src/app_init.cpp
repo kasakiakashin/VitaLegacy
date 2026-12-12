@@ -458,6 +458,18 @@ bool init(EmuEnvState &state, Config &cfg, const Root &root_paths) {
 #endif
     LOG_INFO("VitaFS path: {}", state.vita_fs_path);
 
+#ifdef __ANDROID__
+    // The VitaFS can live in shared storage, where the media scanner would put every image and
+    // video of the installed games in the gallery. A .nomedia file keeps the whole tree out of it.
+    {
+        std::error_code ec;
+        fs::create_directories(state.vita_fs_path, ec);
+        const fs::path nomedia = state.vita_fs_path / ".nomedia";
+        if (!fs::exists(nomedia, ec))
+            std::ofstream(nomedia).close();
+    }
+#endif
+
     if (!init(state.io, state.cache_path, state.log_path, state.vita_fs_path, state.cfg.console)) {
         LOG_ERROR("Failed to initialize file system for the emulator!");
         return false;
