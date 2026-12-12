@@ -16,6 +16,11 @@ cp -r vita3k/shaders-builtin android/app/assets/shaders-builtin
 
 download_android_strings android/app/src/main/res
 
+# VitaLegacy: the translations come from upstream and name the app Vita3K. Rename it in their texts,
+# but not in links (github.com/Vita3K/..., vita3k.org) or package names.
+find android/app/src/main/res -path '*/values-*/strings.xml' -print0 \
+    | xargs -0 perl -pi -e 's{(?<![/\w.])Vita3[Kk](?![/\w])}{VitaLegacy}g'
+
 chmod +x android/gradlew
 
 if [[ -e "${SIGNING_STORE_PATH:-}" ]]; then

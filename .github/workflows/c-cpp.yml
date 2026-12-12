@@ -24,13 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - platform: linux-arm64
-            runs_on: ubuntu-26.04-arm
-            arch: aarch64
-            cmake_preset: ci-linux-clang-appimage
-            cache_path: ~/.cache/ccache
-            qt_install_deps: 'true'
-
           - platform: windows-x64
             # MSVC 14.52 (VS 2026 image) emits AVX in generic code and breaks CPUs without AVX (#4502); stay on VS 2022
             runs_on: windows-2022
@@ -39,25 +32,6 @@ jobs:
             vcpkg_root: C:\vcpkg
             vcpkg_triplet: x64-windows-static-md
             cache_path: C:\vcpkg-binary-cache
-            qt_install_deps: 'false'
-
-          - platform: windows-arm64
-            runs_on: windows-11-arm
-            cmake_preset: ci-windows-msys2-clang
-            msys2_env: CLANGARM64
-            cache_path: C:\msys2-ccache
-            qt_install_deps: 'false'
-
-          - platform: macos-x64
-            runs_on: macos-latest
-            cmake_preset: ci-macos-x64
-            cache_path: ~/Library/Caches/ccache
-            qt_install_deps: 'false'
-
-          - platform: macos-arm64
-            runs_on: macos-latest
-            cmake_preset: ci-macos-arm64
-            cache_path: ~/Library/Caches/ccache
             qt_install_deps: 'false'
 
     steps: &desktop-build-steps
@@ -221,79 +195,6 @@ jobs:
           name: ${{ env.ARTIFACT_NAME }}
           path: ${{ env.ARTIFACT_DIR }}
 
-  # The desktop build of Linux x64 on its own, so the autotests start as soon as it is done
-  linux-x64-build:
-    name: Desktop (${{ matrix.platform }})
-    runs-on: ${{ matrix.runs_on }}
-
-    strategy:
-      matrix:
-        include:
-          - platform: linux-x64
-            runs_on: ubuntu-26.04
-            arch: x86_64
-            cmake_preset: ci-linux-clang-appimage
-            cache_path: ~/.cache/ccache
-            qt_install_deps: 'true'
-
-    steps: *desktop-build-steps
-
-  autotests:
-    name: VitaAutotests (linux-x64, ${{ matrix.shard }})
-    # Its own job, so a runner lost during the tests doesn't fail the build, and a rerun of the tests
-    # doesn't build again. Two jobs, each with half of the tests, since the tests are the longest part.
-    needs: linux-x64-build
-    runs-on: ubuntu-26.04
-
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ['1/2', '2/2']
-
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Set up the Linux environment
-        run: bash ./.ci/setup-linux.sh
-
-      # lavapipe, Mesa's CPU Vulkan driver, and pytest with pytest-xdist for run.py
-      - name: Install the autotests' dependencies
-        run: sudo apt-get -y install mesa-vulkan-drivers python3-pytest python3-pytest-xdist
-
-      - name: Install Qt 6.11.0
-        uses: jurplel/install-qt-action@v4
-        with:
-          version: ${{ env.QT_VERSION }}
-          modules: qtmultimedia
-          cache: true
-          install-deps: 'true'
-
-      # By pattern, since the build names it with the short commit hash of a full clone
-      - name: Download the Linux x64 build
-        uses: actions/download-artifact@v8
-        with:
-          pattern: vita3k-*-linux-x64
-          merge-multiple: true
-          path: vita3k
-
-      - name: Check out the autotests
-        uses: actions/checkout@v7
-        with:
-          repository: Vita3K/VitaAutotests
-          ref: ${{ env.AUTOTESTS_REF }}
-          path: autotests
-
-      - name: Build the autotests
-        run: bash ./.ci/build-autotests.sh autotests
-
-      # An artifact doesn't keep the executable bit
-      - name: Run the autotests
-        env:
-          SHARD: ${{ matrix.shard }}
-        run: |
-          chmod +x vita3k/bin/Vita3K
-          bash ./.ci/run-autotests.sh vita3k/bin/Vita3K autotests
-
   android-build:
     name: Android
     runs-on: ubuntu-latest
@@ -391,7 +292,7 @@ jobs:
           path: ${{ env.ARTIFACT_DIR }}
 
   create-release:
-    needs: [desktop-build, linux-x64-build, android-build]
+    needs: [desktop-build, android-build]
     runs-on: ubuntu-latest
     concurrency:
       group: create-release
@@ -443,7 +344,8 @@ jobs:
 
             **PC (Windows):** windows-latest.zip
             **Celular (Android):** android-latest.apk
-            Linux: *.AppImage ou ubuntu-latest.zip · macOS: macos-*.dmg
+
+            Linux, macOS e Windows ARM não recebem mais atualizações; os últimos builds deles estão na release [outras-plataformas-4580](https://github.com/${{ github.repository }}/releases/tag/outras-plataformas-4580).
 
             VitaLegacy Build: ${{ env.BUILD_VARIABLE }}
           token: ${{ secrets.GITHUB_TOKEN }}
