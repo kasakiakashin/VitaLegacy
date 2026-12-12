@@ -618,8 +618,12 @@ EXPORT(int, sceIoMkdirAsync) {
 // a few seconds into boot without it (Vita3K/compatibility#127).
 static int default_file_loading_delay(const std::string &title_id) {
     static constexpr std::array<std::string_view, 6> silent_hill = {
-        "PCSE00011", "PCSB00115", "PCSG00049", // Book of Memories: US, EU, JP
-        "PCSE00121", "PCSB00193", "PCSG90036", // demos
+        "PCSE00011", // US
+        "PCSB00115", // EU
+        "PCSG00049", // JP
+        "PCSE00121", // US demo
+        "PCSB00193", // EU demo
+        "PCSG90036", // JP demo
     };
     return std::find(silent_hill.begin(), silent_hill.end(), title_id) != silent_hill.end() ? 30 : 0;
 }
