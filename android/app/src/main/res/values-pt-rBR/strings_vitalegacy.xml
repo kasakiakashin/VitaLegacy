@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VitaLegacy: Portuguese for the strings added by the fork (the upstream translations come from CI) -->
+<resources>
+    <string name="install_folder_title">Pasta do jogo</string>
+    <string name="install_folder_desc">Instala uma pasta de jogo extraída (dump NoNpDrm com sce_sys/package/work.bin, ou já descriptografada)</string>
+    <string name="install_failed_vitamin">Este é um dump Vitamin (tem sce_module/steroid.suprx), que o Vita3K não suporta. Use um dump NoNpDrm: a pasta do jogo (com sce_sys/package/work.bin) em \"Pasta do jogo\", ou um PKG com o zRIF.</string>
+    <string name="install_status_folder">Copiando e descriptografando os arquivos do jogo… isso pode levar alguns minutos.</string>
+    <string name="install_success_folder">%1$d jogo(s) instalado(s) com sucesso.</string>
+    <string name="install_failed_folder">Nenhum jogo pôde ser instalado desta pasta. Escolha a pasta que tem sce_sys/param.sfo (ex.: app/PCSA00152). Dumps criptografados precisam de sce_sys/package/work.bin.</string>
+
+    <string name="cloud_saves_title">Saves na nuvem (Google Drive)</string>
+    <string name="cloud_saves_desc">Guarda seus saves numa pasta VitaLegacy_Saves no seu Google Drive, para eles acompanharem você entre o celular e o PC. O app só enxerga os arquivos que ele mesmo criou.</string>
+    <string name="cloud_not_configured">Este build não tem o cliente de login do Google, então os saves na nuvem não estão disponíveis.</string>
+    <string name="cloud_signed_out">Não conectado</string>
+    <string name="cloud_waiting_browser">Aguardando o login no navegador…</string>
+    <string name="cloud_signed_in_as">Conectado: %1$s</string>
+    <string name="cloud_connect">Conectar conta Google</string>
+    <string name="cloud_disconnect">Desconectar</string>
+    <string name="cloud_cancel">Cancelar</string>
+    <string name="cloud_enable">Sincronizar meus saves com o Google Drive</string>
+    <string name="cloud_sync_now">Sincronizar agora</string>
+    <string name="cloud_status_idle">Nada sincronizado ainda</string>
+    <string name="cloud_status_syncing">Sincronizando…</string>
+    <string name="cloud_status_done">Sincronizado às %1$s (%2$d enviados, %3$d baixados)</string>
+    <string name="cloud_status_failed">Falha na sincronização: %1$s</string>
+    <string name="cloud_signin_failed">Falha no login: %1$s</string>
+    <string name="cloud_signin_notification">Aguardando o login do Google</string>
+    <string name="cloud_no_browser">Nenhum navegador encontrado para abrir a página de login.</string>
+</resources>

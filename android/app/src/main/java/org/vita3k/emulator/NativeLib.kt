@@ -157,4 +157,16 @@ object NativeLib {
      */
     external fun getModulesList(currentModules: Array<String>): Array<String>
 
+    // --- Cloud saves (Google Drive) ---
+    /** [authState, phase, uploaded, downloaded, enabled]. authState: 0 not configured, 1 signed out, 2 waiting for browser, 3 signed in. phase: 0 off, 1 idle, 2 syncing, 3 done, 4 failed. */
+    external fun cloudGetState(): IntArray
+    /** [account name, sign-in error, sync error, last finished sync as epoch seconds]. */
+    external fun cloudGetDetails(): Array<String>
+    /** Returns the Google sign-in URL to open in the browser, or empty on failure. */
+    external fun cloudStartSignIn(): String
+    external fun cloudCancelSignIn()
+    external fun cloudSignOut()
+    external fun cloudSetEnabled(enabled: Boolean)
+    external fun cloudSyncNow()
+
 }

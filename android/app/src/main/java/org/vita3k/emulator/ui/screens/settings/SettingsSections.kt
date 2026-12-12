@@ -1349,6 +1349,9 @@ private fun NetworkSettingsSection(
             )
         }
     }
+    if (!isPerApp) {
+        CloudSaveSettingsCard(onShowHelp = onShowHelp)
+    }
 }
 
 @Composable

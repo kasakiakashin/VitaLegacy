@@ -103,6 +103,7 @@ if(ANDROID)
 		android/jni/native_apps.cpp
 		android/jni/native_trophies.cpp
 		android/jni/native_install.cpp
+		android/jni/native_cloud.cpp
 		android/jni/native_session.cpp
 		android/jni/input_overlay.cpp
 		android/jni/ime.cpp
