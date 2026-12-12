@@ -291,14 +291,11 @@ static std::vector<std::string> get_archive_contents_path(const ZipPtr &zip) {
             continue;
 
         std::string m_filename = std::string(file_stat.m_filename);
-        if (m_filename.contains("sce_module/steroid.suprx")) {
-            LOG_CRITICAL("A Vitamin dump was detected, aborting installation...");
-#ifdef __ANDROID__
-            // SDL_ShowAndroidToast("Vitamin dumps are not supported!", 1, -1, 0, 0);
-#endif
-            content_path.clear();
-            break;
-        }
+        // VitaLegacy: Vitamin dumps hold the game's executables already decrypted, as fake SELFs, which
+        // load like homebrew. Their eboot.bin tries to load steroid.suprx, a plugin loader for real
+        // hardware; that fails here and the game carries on without it, so install them like any other.
+        if (m_filename.contains("sce_module/steroid.suprx"))
+            LOG_WARN("A Vitamin dump was detected; installing it anyway");
 
         const auto is_content = m_filename.contains(sfo_path) || m_filename.contains(theme_path);
         if (is_content) {
