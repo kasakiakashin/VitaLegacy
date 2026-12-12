@@ -3242,6 +3242,27 @@ EXPORT(int, sceGxmMapMemory, Ptr<void> base, uint32_t size, uint32_t attribs) {
         return 0;
     }
 
+    // The base is already mapped. LittleBigPlanet first maps some regions with a size of 0
+    // and maps them again later with their real size: grow the mapping instead of refusing,
+    // or the GPU never sees what the game writes there.
+    MemoryMapInfo &mapped = ite->second;
+    if (size > mapped.size) {
+        const auto next = std::next(ite);
+        if (next != gxm.memory_mapped_regions.end() && aligned_base + size > next->first)
+            LOG_ERROR("Overlapping mapped memory detected while growing the mapping at {}", log_hex(aligned_base));
+
+        LOG_INFO("Growing the GPU memory mapping at {} from {} to {} bytes", log_hex(aligned_base), log_hex(mapped.size), log_hex(size));
+        if (emuenv.renderer->features.enable_memory_mapping) {
+            if (mapped.size > 0)
+                renderer::send_single_command(*emuenv.renderer, nullptr, renderer::CommandOpcode::MemoryUnmap, true, aligned_base);
+            renderer::send_single_command(*emuenv.renderer, nullptr, renderer::CommandOpcode::MemoryMap, true, aligned_base, size);
+        }
+        mapped.size = size;
+        mapped.perm = attribs;
+        return 0;
+    }
+
+    LOG_WARN("GPU memory at {} ({} bytes) is already mapped with {} bytes", log_hex(aligned_base), log_hex(size), log_hex(mapped.size));
     return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 }
 
