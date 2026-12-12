@@ -77,6 +77,20 @@ static bool wraps(Address addr, SceSize size) {
     return addr + size < addr;
 }
 
+// Says what a failed allocation asked for and what each part had left, since the error code alone
+// doesn't tell a title that ran out from one that asked for something odd
+static void log_alloc_failure(SysmemState &state, const char *name, SceKernelMemBlockType type, SceSize size, SceSize alignment) {
+    const std::lock_guard<std::mutex> guard(state.mutex);
+    LOG_WARN("Memblock \"{}\" type {} size {} align {} failed; free: game {} / {}, phycont {}, cdram {}, cdialog {}",
+        name, log_hex(static_cast<SceUInt32>(type)), log_hex(size), log_hex(alignment),
+        log_hex(free_size(state, PhyMemPart::Game)), log_hex(state.game_size), log_hex(free_size(state, PhyMemPart::PhyCont)),
+        log_hex(free_size(state, PhyMemPart::GameCdram)), log_hex(free_size(state, PhyMemPart::GameCDialog)));
+    for (const auto &[base, block] : state.blocks)
+        if (block->mapped_size() >= MiB(1))
+            LOG_WARN("  held: \"{}\" type {} at {} size {} part {}", block->name, log_hex(static_cast<SceUInt32>(block->type)),
+                log_hex(base), log_hex(block->mapped_size()), static_cast<int>(block->part));
+}
+
 EXPORT(SceUID, sceKernelAllocMemBlock, const char *pName, SceKernelMemBlockType type, SceSize size, SceKernelAllocMemBlockOpt *optp) {
     TRACY_FUNC(sceKernelAllocMemBlock, pName, type, size, optp);
     if (!pName)
@@ -97,16 +111,20 @@ EXPORT(SceUID, sceKernelAllocMemBlock, const char *pName, SceKernelMemBlockType 
     const MemBlockTypeInfo *info;
     if (const SceInt32 error = check_user_type(type, info))
         return RET_ERROR(error);
-    if (const SceInt32 error = check_user_size(*info, size))
+    if (const SceInt32 error = check_user_size(*info, size)) {
+        LOG_WARN("Memblock \"{}\" type {} has a size of {}, which its type doesn't take", pName, log_hex(static_cast<SceUInt32>(type)), log_hex(size));
         return RET_ERROR(error);
+    }
     const SceSize alignment = optp && (optp->attr & SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT) ? optp->alignment : 0;
     if (const SceInt32 error = check_user_alignment(*info, alignment))
         return RET_ERROR(error);
 
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     MemBlockRef block;
-    if (const SceInt32 error = alloc_block(emuenv.mem, *state, pName, *info, size, alignment, 0, 0, block))
+    if (const SceInt32 error = alloc_block(emuenv.mem, *state, pName, *info, size, alignment, 0, 0, block)) {
+        log_alloc_failure(*state, pName, type, size, alignment);
         return RET_ERROR(error);
+    }
     open_block(emuenv.kernel, *state, block);
     return block->uid;
 }
