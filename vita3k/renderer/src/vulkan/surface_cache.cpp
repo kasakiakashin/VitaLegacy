@@ -382,6 +382,112 @@ vk::ImageView VKSurfaceCache::retrieve_alternate_view(ColorSurfaceCacheInfo &inf
     return view;
 }
 
+void VKSurfaceCache::init_color_surface_image(vkutil::Image &image, bool storage, uint32_t mip_levels) {
+    // we might have to create a non-srgb/linear view later if this surface is used for presentation
+    const bool need_mutable = (image.format == vk::Format::eR8G8B8A8Unorm || image.format == vk::Format::eR8G8B8A8Srgb);
+    const vk::ImageCreateFlags image_create_flags = need_mutable ? vk::ImageCreateFlagBits::eMutableFormat : vk::ImageCreateFlags();
+    const void *image_info_pNext = nullptr;
+    if (support_image_format_specifier && need_mutable) {
+        static const vk::Format view_formats[] = { vk::Format::eR8G8B8A8Unorm, vk::Format::eR8G8B8A8Srgb };
+        static const vk::ImageFormatListCreateInfoKHR image_info_formats{
+            .viewFormatCount = 2,
+            .pViewFormats = view_formats
+        };
+        image_info_pNext = &image_info_formats;
+    }
+
+    vk::ImageUsageFlags surface_usages = vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eInputAttachment;
+    if (storage)
+        surface_usages |= vk::ImageUsageFlagBits::eStorage;
+    image.init_image(surface_usages, vkutil::default_comp_mapping, image_create_flags, image_info_pNext, mip_levels);
+}
+
+void VKSurfaceCache::flush_scene_writes() {
+    if (written_x1 > written_x0 && written_y1 > written_y0 && rendered_surface) {
+        for (auto &casted : rendered_surface->casted_textures) {
+            if (!casted.valid)
+                continue;
+            if (casted.dirty_x1 <= casted.dirty_x0 || casted.dirty_y1 <= casted.dirty_y0) {
+                casted.dirty_x0 = written_x0;
+                casted.dirty_y0 = written_y0;
+                casted.dirty_x1 = written_x1;
+                casted.dirty_y1 = written_y1;
+            } else {
+                casted.dirty_x0 = std::min(casted.dirty_x0, written_x0);
+                casted.dirty_y0 = std::min(casted.dirty_y0, written_y0);
+                casted.dirty_x1 = std::max(casted.dirty_x1, written_x1);
+                casted.dirty_y1 = std::max(casted.dirty_y1, written_y1);
+            }
+        }
+    }
+    written_x0 = written_y0 = INT32_MAX;
+    written_x1 = written_y1 = 0;
+}
+
+bool VKSurfaceCache::add_storage_to_rendered_surface() {
+    if (!rendered_surface || rendered_surface->texture.has_storage)
+        return false;
+
+    ColorSurfaceCacheInfo &info = *rendered_surface;
+    vkutil::Image &old_image = info.texture;
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    vkutil::DestroyQueue &destroy_queue = state.frame().destroy_queue;
+
+    // remember it for the next time this surface is created
+    storage_surfaces.insert(info.data.address());
+
+    vkutil::Image image(old_image.width, old_image.height, old_image.format);
+    init_color_surface_image(image, true, info.mip_levels);
+
+    const vk::ImageCopy image_copy{
+        .srcSubresource = vkutil::color_subresource_layer,
+        .dstSubresource = vkutil::color_subresource_layer,
+        .extent = { old_image.width, old_image.height, 1 }
+    };
+    // the draws before the copy wrote the surface as a color attachment, which the render pass does not make visible
+    const vk::MemoryBarrier source_barrier{
+        .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eShaderWrite,
+        .dstAccessMask = vk::AccessFlagBits::eTransferRead
+    };
+    const auto copy_to_replacement = [&](vk::CommandBuffer cmd_buffer) {
+        cmd_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eTransfer,
+            vk::PipelineStageFlagBits::eTransfer, vk::DependencyFlags(), source_barrier, {}, {});
+        image.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst);
+        cmd_buffer.copyImage(old_image.image, vkutil::get_underlying_layout(old_image.layout), image.image, vk::ImageLayout::eTransferDstOptimal, image_copy);
+        image.transition_to(cmd_buffer, vkutil::ImageLayout::ColorAttachmentReadWrite);
+    };
+
+    // The prerender buffer is submitted before the render buffer, and the copies of this surface it holds (for
+    // the textures cast from it) now read the replacement: fill it with the surface as the scene found it
+    copy_to_replacement(context.prerender_cmd);
+    if (info.mip_levels > 1) {
+        vkutil::transition_image_layout_discard(context.prerender_cmd, image.image, vkutil::ImageLayout::Undefined, vkutil::ImageLayout::ColorAttachmentReadWrite,
+            { vk::ImageAspectFlagBits::eColor, 1, info.mip_levels - 1, 0, 1 });
+        // the mip levels are made again from the next sample
+        info.mipmap_scene = 0;
+    }
+    // then with what the draws of the scene so far made of it
+    copy_to_replacement(context.render_cmd);
+
+    // the views and framebuffers of the old image can still be used by the scenes in flight
+    destroy_framebuffers(old_image.view);
+    if (info.gamma_view) {
+        destroy_framebuffers(info.gamma_view);
+        destroy_queue.add(info.gamma_view);
+        info.gamma_view = nullptr;
+    }
+    for (auto &alternate : info.alternate_views) {
+        destroy_framebuffers(alternate.view);
+        destroy_queue.add(alternate.view);
+    }
+    info.alternate_views.clear();
+    destroy_queue.add(info.mip_view);
+    info.mip_view = nullptr;
+    destroy_queue.add_image(old_image);
+    old_image = std::move(image);
+    return true;
+}
+
 SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(MemState &mem, SceGxmColorSurface *color) {
     // Create the key to access the cache struct
     const uint32_t address = color->data.address();
@@ -462,6 +568,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             *info.dirty = false;
 
             last_written_surface = &info;
+            rendered_surface = &info;
             info.written_scene = context->scene_timestamp;
 
             // if this surface has not been rendered to for the last 60 frames, consider it is not safe not to render all shaders to it
@@ -513,26 +620,10 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
         : vk_format;
     image.layout = vkutil::ImageLayout::Undefined;
 
-    // we might have to create a non-srgb/linear view later if this surface is used for presentation
-    const bool need_mutable = (vk_format == vk::Format::eR8G8B8A8Unorm || vk_format == vk::Format::eR8G8B8A8Srgb);
-    const vk::ImageCreateFlags image_create_flags = need_mutable ? vk::ImageCreateFlagBits::eMutableFormat : vk::ImageCreateFlags();
-    const void *image_info_pNext = nullptr;
-    if (support_image_format_specifier && need_mutable) {
-        static const vk::Format view_formats[] = { vk::Format::eR8G8B8A8Unorm, vk::Format::eR8G8B8A8Srgb };
-        static const vk::ImageFormatListCreateInfoKHR image_info_formats{
-            .viewFormatCount = 2,
-            .pViewFormats = view_formats
-        };
-        image_info_pNext = &image_info_formats;
-    }
-
-    vk::ImageUsageFlags surface_usages = vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eInputAttachment;
-    if (state.features.support_shader_interlock)
-        surface_usages |= vk::ImageUsageFlagBits::eStorage;
     info_added.mip_levels = get_surface_mip_levels(vk_format, image.width, image.height);
     info_added.written_scene = context->scene_timestamp;
     info_added.mipmap_scene = 0;
-    image.init_image(surface_usages, vkutil::default_comp_mapping, image_create_flags, image_info_pNext, info_added.mip_levels);
+    init_color_surface_image(image, state.features.support_shader_interlock && storage_surfaces.contains(address), info_added.mip_levels);
 
     // do it in the prerender if we read from this texture in the same scene (although this would be useless)
     vk::CommandBuffer cmd_buffer = context->prerender_cmd;
@@ -547,6 +638,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             { vk::ImageAspectFlagBits::eColor, 1, info_added.mip_levels - 1, 0, 1 });
 
     last_written_surface = &info_added;
+    rendered_surface = &info_added;
     info_added.need_surface_sync.reset();
     info_added.need_surface_sync = std::make_shared<bool>(false);
     info_added.dirty = std::make_shared<bool>(false);
@@ -765,6 +857,29 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
         VKContext *context = reinterpret_cast<VKContext *>(state.context);
         vk::CommandBuffer cmd_buffer = context->prerender_cmd;
 
+        // the texture keeps its content between scenes, so only what was drawn since needs a copy
+        const bool image_to_image = bytes_per_pixel_requested == bytes_per_pixel_in_store;
+        const int32_t copy_width = static_cast<int32_t>(std::min<uint32_t>(width, info.width));
+        const int32_t copy_height = static_cast<int32_t>(std::min<uint32_t>(height, info.height));
+        int32_t part_x0 = 0, part_y0 = 0, part_x1 = copy_width, part_y1 = copy_height;
+        bool partial_copy = false;
+        if (casted && casted->valid && image_to_image) {
+            part_x0 = std::max<int32_t>(casted->dirty_x0 - static_cast<int32_t>(start_x), 0);
+            part_y0 = std::max<int32_t>(casted->dirty_y0 - static_cast<int32_t>(start_sourced_line), 0);
+            part_x1 = std::min<int32_t>(casted->dirty_x1 - static_cast<int32_t>(start_x), copy_width);
+            part_y1 = std::min<int32_t>(casted->dirty_y1 - static_cast<int32_t>(start_sourced_line), copy_height);
+            casted->dirty_x0 = casted->dirty_y0 = casted->dirty_x1 = casted->dirty_y1 = 0;
+            casted->scene_timestamp = scene_timestamp;
+            if (part_x1 <= part_x0 || part_y1 <= part_y0)
+                return TextureLookupResult{
+                    (casted->mip_view && !base_level_only) ? casted->mip_view : casted->texture.view,
+                    casted->texture.layout,
+                    casted->texture.format,
+                    (casted->mip_view != nullptr) && !base_level_only
+                };
+            partial_copy = true;
+        }
+
         // The surface was written by an earlier render pass (as a color attachment, or as a storage image
         // with shader interlock) and the render pass only declares an outgoing dependency for depth/stencil.
         // Make these writes available to the copies below. Including the transfer stage also makes sure an
@@ -825,11 +940,15 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 };
                 casted->mip_view = state.device.createImageView(view_info);
             }
+        } else if (partial_copy) {
+            casted->texture.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst);
         } else {
             casted->texture.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst);
         }
 
         casted->scene_timestamp = scene_timestamp;
+        casted->valid = image_to_image;
+        casted->dirty_x0 = casted->dirty_y0 = casted->dirty_x1 = casted->dirty_y1 = 0;
 
         // the surface may have been written by a previous render pass that is still running
         const vk::MemoryBarrier source_barrier{
@@ -839,18 +958,16 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
         cmd_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader,
             vk::PipelineStageFlagBits::eTransfer, vk::DependencyFlags(), source_barrier, {}, {});
 
-        if (bytes_per_pixel_requested == bytes_per_pixel_in_store) {
+        if (image_to_image) {
             vk::ImageCopy image_copy{
                 .srcSubresource = vkutil::color_subresource_layer,
-                .srcOffset = { static_cast<int32_t>(start_x), static_cast<int32_t>(start_sourced_line), 0 },
+                .srcOffset = { static_cast<int32_t>(start_x) + part_x0, static_cast<int32_t>(start_sourced_line) + part_y0, 0 },
                 .dstSubresource = vkutil::color_subresource_layer,
-                .dstOffset = { 0,
-                    0,
-                    0 },
+                .dstOffset = { part_x0, part_y0, 0 },
                 .extent = {
                     // Don't try to copy what is in the stride
-                    std::min<uint32_t>(width, info.width),
-                    std::min<uint32_t>(height, info.height),
+                    static_cast<uint32_t>(part_x1 - part_x0),
+                    static_cast<uint32_t>(part_y1 - part_y0),
                     1 }
             };
             cmd_buffer.copyImage(info.texture.image, vk::ImageLayout::eGeneral, casted->texture.image, vk::ImageLayout::eTransferDstOptimal, image_copy);
@@ -1303,6 +1420,9 @@ Framebuffer &VKSurfaceCache::retrieve_framebuffer_handle(MemState &mem, SceGxmCo
     if (color) {
         color_result = retrieve_color_surface_for_framebuffer(mem, color);
     } else {
+        // no cached surface is written by this scene
+        rendered_surface = nullptr;
+        target->ensure_color(static_cast<VKContext *>(state.context)->prerender_cmd);
         color_result.view = target->color.view;
         color_result.base_image = &target->color;
     }

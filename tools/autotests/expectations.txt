@@ -196,7 +196,7 @@ cpu_data_abort_store            fail     # a store to an unmapped address only l
 cpu_data_abort_store_freed      fail     # a store to a freed block only logs, the thread exits with status 7 and the app goes on
 cpu_fetch_data_page             fail     # code in a read and write block runs
 cpu_fetch_freed_block           pass
-cpu_fetch_freed_code            fail     # a thread still runs the code it ran from a block that was freed since
+cpu_fetch_freed_code            pass
 cpu_fetch_null_arm              pass
 cpu_fetch_null_callback         pass
 cpu_fetch_null_end_wait         pass
@@ -322,8 +322,8 @@ gxm_deferred_ring_usage         fail     # the command list words are a host poi
 gxm_deferred_ring_usage_more    fail     # the command list words are a host pointer and the deferred buffer getters return the buffer's start, so every count is -1 or 0
 gxm_display_queue_finish_wait   pass
 gxm_fragment_program_cache      pass
-gxm_initialize_blocks           fail     # sceGxmInitialize makes no block and takes no main memory or CDRAM, its notification region is in no block
-gxm_initialize_main_memory      fail     # sceGxmInitialize takes no main memory
+gxm_initialize_blocks           pass
+gxm_initialize_main_memory      pass
 gxm_initialize_twice            pass
 gxm_map_alias_close             crash    # an opened block is its original, the unmap of a freed block's range crashes
 gxm_map_alias_pages             crash    # an opened block is its original, the unmap of a freed block's range crashes
@@ -368,6 +368,7 @@ handoff_more                    skip     # threads ignore their core and priorit
 head_leaves_more                pass
 ime_open_memory                 pass
 ime_open_no_memory              pass
+ime_set_caret_geometry_events   pass
 info                            pass
 info_fields                     pass
 info_size_before_uid            fail     # the info calls look up the UID before they check the size word

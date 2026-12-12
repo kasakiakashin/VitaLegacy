@@ -70,6 +70,12 @@ struct GLState : public renderer::State {
     ShaderCache fragment_shader_cache;
     ShaderCache vertex_shader_cache;
     ProgramCache program_cache;
+    // per-pixel tests that may discard disable early depth, so shaders only get them once the game needs them
+    bool mask_used = false;
+    bool side_disable_used = false;
+    void update_shader_version();
+    // guest contexts share the host bindings: the one that last set them up, a switch invalidates what the new one cached
+    GLContext *last_scene_context = nullptr;
 
     GLTextureCache texture_cache;
     GLSurfaceCache surface_cache;
@@ -92,6 +98,8 @@ struct GLState : public renderer::State {
 
     // Does the context have the texture unit the SPIR-V shaders read the mask from?
     bool support_mask_sampler = false;
+    bool support_vertex_attrib_binding = false;
+    bool shaders_cache_hashs_dirty = false;
 
     std::deque<PendingReadback> pending_readbacks;
     std::vector<ReadbackBuffer> free_readback_buffers;
@@ -178,6 +186,7 @@ struct GLState : public renderer::State {
     std::string_view get_gpu_name() override;
 
     void precompile_shader(const ShadersHash &hash) override;
+    void precompile_shaders(const std::vector<ShadersHash> &hashes, const std::function<void(int)> &on_progress) override;
     void preclose_action() override;
 
     bool has_pending_readbacks() const override {

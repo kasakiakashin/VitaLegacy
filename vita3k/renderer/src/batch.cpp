@@ -289,21 +289,26 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState 
 
         const int total = static_cast<int>(state.precompile_queue.size());
         state.precompile_total = total;
+        const auto precompile_start = std::chrono::steady_clock::now();
+        auto last_overlay_update = precompile_start;
 
-        for (int i = 0; i < total && !state.render_abort.load(std::memory_order_relaxed); ++i) {
-            if (!state.set_current())
-                break;
-
-            state.precompile_shader(state.precompile_queue[i]);
-            state.precompile_progress = i + 1;
-            run_render_tasks(state);
-
-            if (progress_overlay) {
-                progress_overlay->set_progress(i + 1, total);
-                state.render_frame(display, gxm, mem);
-                state.swap_window();
-            }
+        if (state.set_current()) {
+            state.precompile_shaders(state.precompile_queue, [&](int done) {
+                state.precompile_progress = done;
+                run_render_tasks(state);
+                if (progress_overlay) {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (now - last_overlay_update >= std::chrono::milliseconds(50)) {
+                        progress_overlay->set_progress(done, total);
+                        state.render_frame(display, gxm, mem);
+                        state.swap_window();
+                        last_overlay_update = now;
+                    }
+                }
+            });
         }
+        const double precompile_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - precompile_start).count();
+        LOG_INFO("Processed {} of {} programs to precompile in {:.1f} ms", state.precompile_progress, total, precompile_ms);
 
         state.precompile_queue.clear();
 
@@ -335,12 +340,12 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState 
             state.swap_window();
         }
     }
-
 #ifdef TRACY_ENABLE
     uint64_t last_vblank_count = display.vblank_count.load(std::memory_order_relaxed);
     auto last_frame_time = std::chrono::steady_clock::now();
 #endif
 
+    auto last_present = std::chrono::steady_clock::now();
     while (!state.render_abort.load(std::memory_order_relaxed)) {
 #ifdef TRACY_ENABLE
         ZoneScopedN("Game rendering");
@@ -357,6 +362,18 @@ static void render_loop(renderer::State &state, DisplayState &display, GxmState 
             break;
 
         run_render_tasks(state);
+
+        // OpenGL with vsync returns whenever the queue is empty; presenting the same frame again only burns CPU
+        if (!state.should_display && !state.async_flip_requested.load(std::memory_order_relaxed)
+            && state.current_backend == Backend::OpenGL && config.current_config.v_sync
+            && std::chrono::steady_clock::now() - last_present < std::chrono::milliseconds(100)) {
+            auto next = state.command_buffer_queue.top(1000);
+            // top only waits while the queue is empty, a list waiting on a sync object must be waited on here
+            if (next && !is_cmd_ready(mem, *next))
+                wait_cmd(mem, *next);
+            continue;
+        }
+        last_present = std::chrono::steady_clock::now();
 
         if (state.overlay_manager) {
             auto precompile = state.overlay_manager->get<overlay::shader_precompile_progress>();

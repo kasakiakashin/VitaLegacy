@@ -169,36 +169,16 @@ void set_context(VKContext &context, MemState &mem, VKRenderTarget *rt, const Fe
 
     VKState &state = context.state;
     state.surface_cache.set_render_target(rt);
+    context.scene_color_surface = color_surface_fin;
+    context.scene_ds_surface = ds_surface_fin;
 
     context.start_recording(true);
 
     if (features.use_mask_bit) {
-        const bool initialized = rt->mask.layout != vkutil::ImageLayout::Undefined;
-        vk::ImageMemoryBarrier mask_barrier{
-            .srcAccessMask = initialized ? vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eShaderRead : vk::AccessFlags(),
-            .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
-            .oldLayout = initialized ? vk::ImageLayout::eGeneral : vk::ImageLayout::eUndefined,
-            .newLayout = vk::ImageLayout::eTransferDstOptimal,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-            .image = rt->mask.image,
-            .subresourceRange = vkutil::color_subresource_range
-        };
-        context.render_cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader,
-            vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, mask_barrier);
-        const float initial_mask = context.record.depth_stencil_surface.mask ? 1.0f : 0.0f;
-        rt->mask_may_reject = initial_mask == 0.0f;
-        const vk::ClearColorValue mask_clear{
-            .float32 = std::array<float, 4>{ initial_mask, initial_mask, initial_mask, initial_mask }
-        };
-        context.render_cmd.clearColorImage(rt->mask.image, vk::ImageLayout::eTransferDstOptimal, mask_clear, vkutil::color_subresource_range);
-        mask_barrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
-        mask_barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eColorAttachmentRead | vk::AccessFlagBits::eColorAttachmentWrite;
-        mask_barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
-        mask_barrier.newLayout = vk::ImageLayout::eGeneral;
-        context.render_cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
-            vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eColorAttachmentOutput, {}, {}, {}, mask_barrier);
-        rt->mask.layout = vkutil::ImageLayout::StorageImage;
+        // the mask is only cleared if the scene uses it
+        rt->mask_initial_value = context.record.depth_stencil_surface.mask ? 1.0f : 0.0f;
+        rt->mask_clear_pending = true;
+        rt->mask_may_reject = rt->mask_initial_value == 0.0f;
     }
 
     bool force_load = context.record.depth_stencil_surface.force_load;
@@ -425,28 +405,34 @@ void VKContext::start_render_pass(bool create_descriptor_set, bool maskupdate) {
         return;
 
     // update the rendertarget descriptor set
+    write_rendertarget_descriptors();
+}
+
+void VKContext::write_rendertarget_descriptors() {
+    // a set already bound by recorded draws can't be updated, so always use a new one
     rendertarget_set = retrieve_color_descriptor(state, state.frame().color_descriptor);
 
     // update descriptor set for the whole scene with the color attachment
-    vk::DescriptorImageInfo descr_color_info{
-        .sampler = nullptr,
-        .imageView = state.features.support_shader_interlock ? current_color_base_image->view : current_color_view,
-        .imageLayout = vk::ImageLayout::eGeneral,
-    };
-
-    const vk::DescriptorType input_type = state.features.support_shader_interlock ? vk::DescriptorType::eStorageImage : vk::DescriptorType::eInputAttachment;
     vk::WriteDescriptorSet write_descr{
         .dstSet = rendertarget_set,
         .dstBinding = 0,
         .dstArrayElement = 0,
-        .descriptorType = input_type,
+        .descriptorType = state.features.support_shader_interlock ? vk::DescriptorType::eStorageImage : vk::DescriptorType::eInputAttachment,
     };
-    write_descr.setImageInfo(descr_color_info);
-    state.device.updateDescriptorSets(write_descr, {});
+    // the color surface is only a storage image once a draw with shader interlock needs it
+    if (!state.features.support_shader_interlock || current_color_base_image->has_storage) {
+        const vk::DescriptorImageInfo descr_color_info{
+            .sampler = nullptr,
+            .imageView = state.features.support_shader_interlock ? current_color_base_image->view : current_color_view,
+            .imageLayout = vk::ImageLayout::eGeneral,
+        };
+        write_descr.setImageInfo(descr_color_info);
+        state.device.updateDescriptorSets(write_descr, {});
+    }
 
     if (state.features.use_mask_bit) {
         vk::DescriptorImageInfo mask_info{
-            .imageView = render_target->mask.view,
+            .imageView = render_target->mask.view ? render_target->mask.view : state.default_mask.view,
             .imageLayout = vk::ImageLayout::eGeneral
         };
         write_descr.dstBinding = 1;
@@ -464,6 +450,43 @@ void VKContext::start_render_pass(bool create_descriptor_set, bool maskupdate) {
             state.device.updateDescriptorSets(write_descr, {});
         }
     }
+}
+
+void VKContext::clear_mask() {
+    const bool initialized = render_target->mask.layout != vkutil::ImageLayout::Undefined;
+    vk::ImageMemoryBarrier mask_barrier{
+        .srcAccessMask = initialized ? vk::AccessFlagBits::eColorAttachmentWrite | vk::AccessFlagBits::eShaderRead : vk::AccessFlags(),
+        .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
+        .oldLayout = initialized ? vk::ImageLayout::eGeneral : vk::ImageLayout::eUndefined,
+        .newLayout = vk::ImageLayout::eTransferDstOptimal,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = render_target->mask.image,
+        .subresourceRange = vkutil::color_subresource_range
+    };
+    render_cmd.pipelineBarrier(vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader,
+        vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, mask_barrier);
+    const float initial_mask = render_target->mask_initial_value;
+    const vk::ClearColorValue mask_clear{
+        .float32 = std::array<float, 4>{ initial_mask, initial_mask, initial_mask, initial_mask }
+    };
+    render_cmd.clearColorImage(render_target->mask.image, vk::ImageLayout::eTransferDstOptimal, mask_clear, vkutil::color_subresource_range);
+    mask_barrier.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
+    mask_barrier.dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eColorAttachmentRead | vk::AccessFlagBits::eColorAttachmentWrite;
+    mask_barrier.oldLayout = vk::ImageLayout::eTransferDstOptimal;
+    mask_barrier.newLayout = vk::ImageLayout::eGeneral;
+    render_cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
+        vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eColorAttachmentOutput, {}, {}, {}, mask_barrier);
+    render_target->mask.layout = vkutil::ImageLayout::StorageImage;
+    render_target->mask_clear_pending = false;
+}
+
+void VKContext::refresh_scene_framebuffers() {
+    Framebuffer &framebuffer = state.surface_cache.retrieve_framebuffer_handle(mem, scene_color_surface, scene_ds_surface,
+        current_render_pass, current_shader_interlock_pass, current_color_view, current_ds_view);
+    current_shader_interlock_framebuffer = framebuffer.shader_interlock;
+    current_color_base_image = framebuffer.base_image;
+    current_framebuffer = framebuffer.standard;
 }
 
 void VKContext::stop_render_pass() {
@@ -621,6 +644,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         stop_render_pass();
 
     resolve_visibility_queries();
+    state.surface_cache.flush_scene_writes();
 
     ColorSurfaceCacheInfo *surface_info = nullptr;
     if (state.features.enable_memory_mapping && !state.disable_surface_sync && submit)
